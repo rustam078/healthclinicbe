@@ -6,15 +6,20 @@ import com.clinic.enums.Access;
 import com.clinic.enums.AppointmentStatus;
 import com.clinic.enums.AppointmentType;
 import com.clinic.enums.Gender;
+import com.clinic.enums.PriorityStatus;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.FutureOrPresent;
 import lombok.Getter;
 import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 
 /**
@@ -42,6 +47,16 @@ public class AppointmentDto extends AuditedDto {
     @FutureOrPresent(groups = OnCreate.class, message = "Appointment date cannot be in the past")
     private LocalDate appointmentDate;
 
+    @DecimalMin(value = "0.1", message = "Weight must be at least 0.1 kg")
+    @DecimalMax(value = "500.0", message = "Weight must be at most 500 kg")
+    @Digits(integer = 3, fraction = 2, message = "Weight can have at most 2 decimal places")
+    private BigDecimal weightKg;
+
+    @DecimalMin(value = "80.0", message = "Temperature must be at least 80.0 °F")
+    @DecimalMax(value = "115.0", message = "Temperature must be at most 115.0 °F")
+    @Digits(integer = 3, fraction = 1, message = "Temperature can have at most 1 decimal place")
+    private BigDecimal temperatureF;
+
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private LocalTime appointmentTime;
 
@@ -61,6 +76,12 @@ public class AppointmentDto extends AuditedDto {
     /** True while a delete request for this appointment is waiting for approval. */
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private boolean deletePending;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private PriorityStatus priorityStatus;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private LocalDateTime priorityRequestedAt;
 
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private String patientName;

@@ -1,5 +1,8 @@
 package com.clinic.repository;
 
+import jakarta.persistence.criteria.From;
+import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Path;
 import jakarta.persistence.criteria.Root;
 import org.springframework.data.jpa.domain.Specification;
@@ -56,10 +59,20 @@ public final class Specs {
 
     @SuppressWarnings("unchecked")
     public static <Y> Path<Y> path(Root<?> root, String field) {
-        Path<?> path = root;
-        for (String part : field.split("\\.")) {
-            path = path.get(part);
+        String[] parts = field.split("\\.");
+        From<?, ?> from = root;
+        for (int i = 0; i < parts.length - 1; i++) {
+            from = leftJoin(from, parts[i]);
         }
-        return (Path<Y>) path;
+        return (Path<Y>) from.get(parts[parts.length - 1]);
+    }
+
+    private static Join<?, ?> leftJoin(From<?, ?> from, String attribute) {
+        for (Join<?, ?> existing : from.getJoins()) {
+            if (existing.getJoinType() == JoinType.LEFT && existing.getAttribute().getName().equals(attribute)) {
+                return existing;
+            }
+        }
+        return from.join(attribute, JoinType.LEFT);
     }
 }

@@ -12,6 +12,7 @@ import com.clinic.entity.AppointmentDeleteRequest;
 import com.clinic.enums.AppointmentStatus;
 import com.clinic.enums.AppointmentType;
 import com.clinic.enums.DeleteRequestStatus;
+import com.clinic.enums.PriorityStatus;
 import com.clinic.exception.BusinessException;
 import com.clinic.mapper.AppointmentMapper;
 import com.clinic.repository.AppointmentRepository;
@@ -37,6 +38,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.YearMonth;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -94,8 +96,16 @@ public class AppointmentService {
         Appointment appointment = mapper.toEntity(dto);
         appointment.setPatient(patientService.forBooking(dto.getPatientId(), dto.getPatient()));
         appointment.setDoctor(settingsService.clinicDoctor());
+        LocalDate today = LocalDate.now();
         if (appointment.getAppointmentDate() == null) {
-            appointment.setAppointmentDate(LocalDate.now());
+            appointment.setAppointmentDate(today);
+        }
+        LocalDate maxDate = YearMonth.from(today).plusMonths(1).atEndOfMonth();
+        if (appointment.getAppointmentDate().isBefore(today)) {
+            throw BusinessException.badRequest("Appointment date cannot be in the past");
+        }
+        if (appointment.getAppointmentDate().isAfter(maxDate)) {
+            throw BusinessException.badRequest("Appointments can only be booked up to " + Dates.display(maxDate));
         }
         ensureNotAlreadyQueued(appointment);
         applyVisit(appointment, visitFor(appointment.getPatient().getId(), appointment.getAppointmentDate()));
@@ -126,13 +136,57 @@ public class AppointmentService {
     public AppointmentDto changeStatus(Long id, StatusChangeDto change) {
         Appointment appointment = find(id);
         appointment.setStatus(WorkflowStatus.transition(appointment.getStatus(), AppointmentStatus.class, change.status()));
+        clearPriority(appointment);
         return mapper.toDto(saveAndLog(appointment, "STATUS_CHANGED", "marked " + Enums.label(appointment.getStatus()).toLowerCase()));
     }
 
     /** Marks a waiting appointment completed (when the doctor saves the prescription). */
     public void complete(Appointment appointment) {
         appointment.setStatus(WorkflowStatus.transition(appointment.getStatus(), AppointmentStatus.class, AppointmentStatus.COMPLETED.name()));
+        clearPriority(appointment);
         saveAndLog(appointment, "STATUS_CHANGED", "marked completed");
+    }
+
+    // ---- priority -----------------------------------------------------------------------
+
+    /** Doctor asks staff to see a waiting patient earlier without altering their token number. */
+    @Transactional
+    public AppointmentDto requestPriority(Long id) {
+        Appointment appointment = find(id);
+        if (appointment.getStatus() != AppointmentStatus.SCHEDULED) {
+            throw BusinessException.conflict("Only scheduled appointments can be prioritized");
+        }
+        if (requestRepository.existsByAppointmentIdAndStatus(id, DeleteRequestStatus.PENDING)) {
+            throw BusinessException.conflict("Cannot prioritize an appointment waiting for deletion approval");
+        }
+        if (appointment.getPriorityStatus() != null) {
+            throw BusinessException.conflict("Priority is already active for this appointment");
+        }
+        appointment.setPriorityStatus(PriorityStatus.REQUESTED);
+        appointment.setPriorityRequestedAt(LocalDateTime.now());
+        return mapper.toDto(saveAndLog(appointment, "PRIORITY_REQUESTED", "priority requested"));
+    }
+
+    /** Staff acknowledges the doctor's priority request so the patient moves to the front of waiting tokens. */
+    @Transactional
+    public AppointmentDto acknowledgePriority(Long id) {
+        Appointment appointment = find(id);
+        if (appointment.getStatus() != AppointmentStatus.SCHEDULED || appointment.getPriorityStatus() != PriorityStatus.REQUESTED) {
+            throw BusinessException.conflict("No pending priority request for this appointment");
+        }
+        appointment.setPriorityStatus(PriorityStatus.ACKNOWLEDGED);
+        return mapper.toDto(saveAndLog(appointment, "PRIORITY_ACKNOWLEDGED", "priority acknowledged"));
+    }
+
+    /** Withdraws an active priority request, returning the patient to normal token order. */
+    @Transactional
+    public AppointmentDto cancelPriority(Long id) {
+        Appointment appointment = find(id);
+        if (appointment.getPriorityStatus() == null) {
+            throw BusinessException.conflict("No active priority for this appointment");
+        }
+        clearPriority(appointment);
+        return mapper.toDto(saveAndLog(appointment, "PRIORITY_CANCELLED", "priority cancelled"));
     }
 
     // ---- report -------------------------------------------------------------------------
@@ -213,12 +267,26 @@ public class AppointmentService {
         };
     }
 
-    /** Scheduled before completed; scheduled by date then token; completed newest day first, then token. */
+    /** Scheduled before completed; acknowledged priority first (FIFO), then by date and original token. */
     private List<Order> queueOrders(Root<Appointment> root, CriteriaBuilder cb) {
         var scheduled = cb.equal(root.get("status"), AppointmentStatus.SCHEDULED);
         var waitingFirst = cb.<Integer>selectCase().when(scheduled, 0).otherwise(1);
         var waitingDate = cb.<LocalDate>selectCase().when(scheduled, root.<LocalDate>get("appointmentDate"));
-        return List.of(cb.asc(waitingFirst), cb.asc(waitingDate), cb.desc(root.get("appointmentDate")), cb.asc(root.get("tokenNumber")));
+        var acknowledged = cb.and(scheduled, cb.equal(root.get("priorityStatus"), PriorityStatus.ACKNOWLEDGED));
+        var priorityRank = cb.<Integer>selectCase().when(acknowledged, 0).otherwise(1);
+        var priorityTime = cb.<LocalDateTime>selectCase().when(acknowledged, root.<LocalDateTime>get("priorityRequestedAt"));
+        return List.of(
+                cb.asc(waitingFirst),
+                cb.asc(waitingDate),
+                cb.asc(priorityRank),
+                cb.asc(priorityTime),
+                cb.desc(root.get("appointmentDate")),
+                cb.asc(root.get("tokenNumber")));
+    }
+
+    private void clearPriority(Appointment appointment) {
+        appointment.setPriorityStatus(null);
+        appointment.setPriorityRequestedAt(null);
     }
 
     private PageResponse<AppointmentDto> markDeletePending(PageResponse<AppointmentDto> page) {

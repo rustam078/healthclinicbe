@@ -25,7 +25,7 @@ public interface AppointmentMapper {
     @Mapping(target = "doctorName", source = "doctor.fullName")
     AppointmentDto toDto(Appointment entity);
 
-    /** Only the date comes from the client; patient, doctor, token, type, fee and status are set by the service. */
+    /** Only the date and optional vitals come from the client; patient, doctor, token, type, fee, status and priority are set by the service. */
     @Mapping(target = "patient", ignore = true)
     @Mapping(target = "doctor", ignore = true)
     @Mapping(target = "appointmentCode", ignore = true)
@@ -34,6 +34,9 @@ public interface AppointmentMapper {
     @Mapping(target = "type", ignore = true)
     @Mapping(target = "status", ignore = true)
     @Mapping(target = "fee", ignore = true)
+    @Mapping(target = "priorityStatus", ignore = true)
+    @Mapping(target = "priorityRequestedAt", ignore = true)
+    @Mapping(target = "version", ignore = true)
     Appointment toEntity(AppointmentDto dto);
 
     @Mapping(target = "appointmentId", source = "appointment.id")

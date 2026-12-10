@@ -19,6 +19,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -54,6 +55,7 @@ public class AppointmentController {
     @PostMapping("/appointments")
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<AppointmentDto> book(@Validated(OnCreate.class) @RequestBody AppointmentDto dto) {
+        accessGuard.requireAction(Action.APPOINTMENT_BOOK);
         return ApiResponse.ok("Appointment booked", appointmentService.book(dto));
     }
 
@@ -68,6 +70,24 @@ public class AppointmentController {
     public ApiResponse<AppointmentDto> changeStatus(@PathVariable Long id, @Valid @RequestBody StatusChangeDto change) {
         accessGuard.requireAction(Action.APPOINTMENT_COMPLETE);
         return ApiResponse.ok("Appointment status updated", appointmentService.changeStatus(id, change));
+    }
+
+    @PostMapping("/appointments/{id}/priority")
+    public ApiResponse<AppointmentDto> requestPriority(@PathVariable Long id) {
+        accessGuard.requireAction(Action.APPOINTMENT_PRIORITIZE);
+        return ApiResponse.ok("Priority requested", appointmentService.requestPriority(id));
+    }
+
+    @PatchMapping("/appointments/{id}/priority/acknowledge")
+    public ApiResponse<AppointmentDto> acknowledgePriority(@PathVariable Long id) {
+        accessGuard.requireAction(Action.APPOINTMENT_PRIORITY_ACK);
+        return ApiResponse.ok("Priority acknowledged", appointmentService.acknowledgePriority(id));
+    }
+
+    @DeleteMapping("/appointments/{id}/priority")
+    public ApiResponse<AppointmentDto> cancelPriority(@PathVariable Long id) {
+        accessGuard.requireAction(Action.APPOINTMENT_PRIORITIZE);
+        return ApiResponse.ok("Priority cancelled", appointmentService.cancelPriority(id));
     }
 
     @GetMapping("/appointments/report")

@@ -1,7 +1,7 @@
 package com.clinic.enums;
 
 public enum Role {
-    ADMIN, STAFF;
+    ADMIN, DOCTOR, STAFF;
 
     public String authority() {
         return "ROLE_" + name();

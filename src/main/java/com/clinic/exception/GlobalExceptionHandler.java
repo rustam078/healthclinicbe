@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.MessageSourceResolvable;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.mapping.PropertyReferenceException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -58,6 +59,11 @@ public class GlobalExceptionHandler {
         String root = NestedExceptionUtils.getMostSpecificCause(ex).getMessage();
         log.warn("Data integrity violation: {}", root);
         return respond(HttpStatus.CONFLICT, ConstraintMessages.resolve(root));
+    }
+
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    public ResponseEntity<ApiResponse<Void>> handleConflict(OptimisticLockingFailureException ex) {
+        return respond(HttpStatus.CONFLICT, "This record was just updated by someone else. Please refresh and try again");
     }
 
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class,

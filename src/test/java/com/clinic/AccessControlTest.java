@@ -30,7 +30,29 @@ class AccessControlTest extends ApiTestSupport {
         assertThat(patch("/api/appointments/1/status", Map.of("status", "COMPLETED")).status()).isEqualTo(403);
         assertThat(put("/api/appointments/1/prescription", Map.of("strokes", "[]")).status()).isEqualTo(403);
         assertThat(post("/api/appointments/1/prescription/complete", Map.of("strokes", "[]")).status()).isEqualTo(403);
+        assertThat(patch("/api/walk-ins/1/respond", Map.of("status", "ACCEPTED", "responseType", "IMMEDIATE")).status()).isEqualTo(403);
+        assertThat(patch("/api/walk-ins/1/note", Map.of("note", "Test")).status()).isEqualTo(403);
+        assertThat(patch("/api/walk-ins/1/status", Map.of("status", "CHECKED_IN")).status()).isEqualTo(403);
+        assertThat(patch("/api/walk-ins/1/status", Map.of("status", "COMPLETED")).status()).isEqualTo(403);
+        assertThat(post("/api/appointments/1/priority", null).status()).isEqualTo(403);
+        assertThat(patch("/api/appointments/99999/priority/acknowledge", null).status()).isNotEqualTo(403);
+        assertThat(call(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/appointments/1/priority"), null).status()).isEqualTo(403);
         assertThat(get("/api/settings/logo").status()).isNotEqualTo(403);
+        assertThat(get("/api/users").status()).isEqualTo(403);
+        assertThat(get("/api/permissions").status()).isEqualTo(403);
+    }
+
+    @Test
+    @WithMockUser(username = "doctor", roles = "DOCTOR")
+    void doctorCannotBookCreateGuestOrEditPatients() throws Exception {
+        assertThat(get("/api/appointments").status()).isEqualTo(200);
+        assertThat(get("/api/walk-ins").status()).isEqualTo(200);
+        assertThat(get("/api/patients").status()).isEqualTo(200);
+        assertThat(post("/api/appointments", Map.of("patientId", 1)).status()).isEqualTo(403);
+        assertThat(post("/api/walk-ins", Map.of("guestName", "Guest")).status()).isEqualTo(403);
+        assertThat(patch("/api/appointments/1/priority/acknowledge", null).status()).isEqualTo(403);
+        assertThat(patch("/api/appointment-delete-requests/99999/status", Map.of("status", "APPROVED")).status()).isNotEqualTo(403);
+        assertThat(post("/api/patients", Map.of("fullName", "New", "phone", "9876543210", "gender", "MALE")).status()).isEqualTo(403);
         assertThat(get("/api/users").status()).isEqualTo(403);
         assertThat(get("/api/permissions").status()).isEqualTo(403);
     }

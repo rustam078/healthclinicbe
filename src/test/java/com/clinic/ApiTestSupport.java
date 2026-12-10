@@ -64,13 +64,14 @@ public abstract class ApiTestSupport {
 
     /** The clinic has a single doctor; create it once if the test database has none. */
     protected void ensureDoctor() throws Exception {
-        if (get("/api/doctors/clinic").data().isNull()) {
+        var doctor = get("/api/doctors/clinic").data();
+        if (doctor.isMissingNode() || doctor.isNull()) {
             post("/api/doctors", Map.of("fullName", "Dr. Test"));
         }
     }
 
     protected long createPatient() throws Exception {
-        return post("/api/patients", Map.of("fullName", "Test Patient " + unique, "phone", phone(), "gender", "FEMALE")).id();
+        return post("/api/patients", Map.of("fullName", "Test Patient " + unique + " " + (++sequence), "phone", phone(), "gender", "FEMALE")).id();
     }
 
     protected long createBed() throws Exception {
