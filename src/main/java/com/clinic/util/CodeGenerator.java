@@ -22,7 +22,8 @@ public class CodeGenerator {
         PATIENT("PAT", "patient_code_seq"),
         APPOINTMENT("APT", "appointment_code_seq"),
         IPD("IPD", "ipd_code_seq"),
-        WALK_IN("WLK", "walk_in_code_seq");
+        WALK_IN("WLK", "walk_in_code_seq"),
+        TRANSACTION("TXN", "transaction_code_seq");
 
         private final String prefix;
         private final String sequence;

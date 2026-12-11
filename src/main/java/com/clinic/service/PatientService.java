@@ -5,13 +5,17 @@ import com.clinic.dto.PatientDto;
 import com.clinic.dto.SearchFilter;
 import com.clinic.entity.IpdAdmission;
 import com.clinic.entity.Patient;
+import com.clinic.enums.AppointmentStatus;
 import com.clinic.enums.IpdStatus;
 import com.clinic.enums.PatientStatus;
+import com.clinic.enums.WalkInStatus;
 import com.clinic.exception.BusinessException;
 import com.clinic.mapper.PatientMapper;
+import com.clinic.repository.AppointmentRepository;
 import com.clinic.repository.IpdAdmissionRepository;
 import com.clinic.repository.PatientRepository;
 import com.clinic.repository.Specs;
+import com.clinic.repository.WalkInRequestRepository;
 import com.clinic.util.CodeGenerator;
 import com.clinic.util.CodeGenerator.CodeType;
 import com.clinic.util.Enums;
@@ -21,6 +25,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.Objects;
 
 /** Patient module: the central patient record. */
@@ -29,9 +34,13 @@ import java.util.Objects;
 public class PatientService {
 
     private static final String TYPE = "PATIENT";
+    private static final List<WalkInStatus> ACTIVE_WALK_IN = List.of(
+            WalkInStatus.PENDING, WalkInStatus.ACCEPTED, WalkInStatus.CHECKED_IN, WalkInStatus.DEFERRED);
 
     private final PatientRepository repository;
     private final IpdAdmissionRepository admissionRepository;
+    private final AppointmentRepository appointmentRepository;
+    private final WalkInRequestRepository walkInRepository;
     private final PatientMapper mapper;
     private final CrudSupport crud;
     private final CodeGenerator codeGenerator;
@@ -66,6 +75,12 @@ public class PatientService {
         if (admissionRepository.existsByPatientIdAndStatusAndDeletedFalse(id, IpdStatus.ADMITTED)) {
             throw BusinessException.conflict("This patient is currently admitted and cannot be deleted");
         }
+        if (appointmentRepository.existsByPatientIdAndStatusAndDeletedFalse(id, AppointmentStatus.SCHEDULED)) {
+            throw BusinessException.conflict("This patient has scheduled appointments and cannot be deleted");
+        }
+        if (walkInRepository.existsByPatientIdAndStatusInAndDeletedFalse(id, ACTIVE_WALK_IN)) {
+            throw BusinessException.conflict("This patient has an active walk-in visit and cannot be deleted");
+        }
         patient.setDeleted(true);
         saveAndLog(patient, "DELETED", "Patient record deleted");
     }
@@ -76,17 +91,19 @@ public class PatientService {
 
     /**
      * Patient for a new appointment: registers a new patient, or uses the selected one and applies
-     * corrections made to name, gender, date of birth or address while booking.
+     * corrections made to name, gender, date of birth, parent name or address while booking.
      */
     @Transactional
     public Patient forBooking(Long patientId, PatientDto details) {
         if (patientId == null) {
-            return register(requireDetails(details));
+            requireBookingContact(requireDetails(details));
+            return register(details);
         }
         Patient patient = find(patientId);
         if (details != null && differs(patient, details)) {
             applyBookingDetails(patient, details);
         }
+        requireBookingContact(patient.getEmergencyContactName(), patient.getAddress());
         return patient;
     }
 
@@ -140,11 +157,28 @@ public class PatientService {
         return details;
     }
 
+    private void requireBookingContact(PatientDto details) {
+        requireBookingContact(details.getEmergencyContactName(), details.getAddress());
+    }
+
+    private void requireBookingContact(String parentName, String address) {
+        if (parentName == null || parentName.isBlank()) {
+            throw BusinessException.badRequest("Parent name is required");
+        }
+        if (address == null || address.isBlank()) {
+            throw BusinessException.badRequest("Address is required");
+        }
+        if (address.trim().length() > 50) {
+            throw BusinessException.badRequest("Address must be at most 50 characters");
+        }
+    }
+
     private boolean differs(Patient patient, PatientDto details) {
         return !Objects.equals(patient.getFullName(), details.getFullName())
                 || patient.getGender() != details.getGender()
                 || !Objects.equals(patient.getDateOfBirth(), details.getDateOfBirth())
-                || !Objects.equals(patient.getAddress(), details.getAddress());
+                || !Objects.equals(patient.getAddress(), details.getAddress())
+                || !Objects.equals(patient.getEmergencyContactName(), details.getEmergencyContactName());
     }
 
     private void applyBookingDetails(Patient patient, PatientDto details) {
@@ -152,6 +186,7 @@ public class PatientService {
         patient.setGender(details.getGender());
         patient.setDateOfBirth(details.getDateOfBirth());
         patient.setAddress(details.getAddress());
+        patient.setEmergencyContactName(details.getEmergencyContactName());
         ensureNotDuplicate(patient);
         saveAndLog(patient, "UPDATED", "Patient details updated while booking an appointment");
     }

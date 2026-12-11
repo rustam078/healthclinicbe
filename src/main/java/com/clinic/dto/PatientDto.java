@@ -1,6 +1,6 @@
 package com.clinic.dto;
 
-import com.clinic.enums.Access;
+import com.clinic.dto.ValidationGroups.OnPatientForm;
 import com.clinic.enums.Gender;
 import com.clinic.enums.PatientStatus;
 
@@ -33,6 +33,7 @@ public class PatientDto extends AuditedDto {
     @NotNull(message = "Gender is required")
     private Gender gender;
 
+    @NotNull(groups = OnPatientForm.class, message = "Date of birth or age is required")
     @Past(message = "Date of birth must be in the past")
     private LocalDate dateOfBirth;
 
@@ -43,10 +44,12 @@ public class PatientDto extends AuditedDto {
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private String ageText;
 
-    @Size(max = 255, message = "Address must be at most 255 characters")
+    @NotBlank(groups = OnPatientForm.class, message = "Address is required")
+    @Size(max = 50, message = "Address must be at most 50 characters")
     private String address;
 
-    @Size(max = 100, message = "Emergency contact name must be at most 100 characters")
+    @NotBlank(groups = OnPatientForm.class, message = "Parent name is required")
+    @Size(max = 100, message = "Parent name must be at most 100 characters")
     private String emergencyContactName;
 
     @Pattern(regexp = Patterns.OPTIONAL_PHONE, message = Patterns.PHONE_MESSAGE)
@@ -54,9 +57,6 @@ public class PatientDto extends AuditedDto {
 
     @Pattern(regexp = Patterns.BLOOD_GROUP, message = "Blood group must be like A+, O- or AB+")
     private String bloodGroup;
-
-    @Size(max = 255, message = "Allergies must be at most 255 characters")
-    private String allergies;
 
     private PatientStatus status;
 }

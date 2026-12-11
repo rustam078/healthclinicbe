@@ -6,6 +6,7 @@ import com.clinic.enums.Access;
 import com.clinic.enums.AppointmentStatus;
 import com.clinic.enums.AppointmentType;
 import com.clinic.enums.Gender;
+import com.clinic.enums.PaymentMethod;
 import com.clinic.enums.PriorityStatus;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -69,6 +70,8 @@ public class AppointmentDto extends AuditedDto {
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private BigDecimal fee;
 
+    private PaymentMethod paymentMethod;
+
     /** Last day a free follow-up is possible (set on booking previews). */
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private LocalDate followUpValidUntil;
@@ -105,5 +108,29 @@ public class AppointmentDto extends AuditedDto {
     private String patientAddress;
 
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private String patientEmergencyContactName;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private boolean patientDeleted;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private String doctorName;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private Long activeIpdId;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private String activeIpdCode;
+
+    /** Set on booking previews when the patient already has a waiting appointment on any date. */
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private OpenAppointmentDto openAppointment;
+
+    public record OpenAppointmentDto(
+            Long id,
+            String appointmentCode,
+            LocalDate appointmentDate,
+            Integer tokenNumber,
+            AppointmentType type) {
+    }
 }

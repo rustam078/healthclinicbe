@@ -9,14 +9,18 @@ import com.clinic.dto.SearchFilter;
 import com.clinic.dto.StatusChangeDto;
 import com.clinic.entity.Appointment;
 import com.clinic.entity.AppointmentDeleteRequest;
+import com.clinic.entity.IpdAdmission;
 import com.clinic.enums.AppointmentStatus;
 import com.clinic.enums.AppointmentType;
 import com.clinic.enums.DeleteRequestStatus;
+import com.clinic.enums.IpdStatus;
+import com.clinic.enums.PaymentMethod;
 import com.clinic.enums.PriorityStatus;
 import com.clinic.exception.BusinessException;
 import com.clinic.mapper.AppointmentMapper;
 import com.clinic.repository.AppointmentRepository;
 import com.clinic.repository.DeleteRequestRepository;
+import com.clinic.repository.IpdAdmissionRepository;
 import com.clinic.repository.ReportQueries;
 import com.clinic.repository.Specs;
 import com.clinic.util.CodeGenerator;
@@ -43,6 +47,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * Appointment module: the walk-in queue (token order), automatic visit type and fee,
@@ -59,28 +65,37 @@ public class AppointmentService {
 
     private final AppointmentRepository repository;
     private final DeleteRequestRepository requestRepository;
+    private final IpdAdmissionRepository ipdAdmissionRepository;
     private final AppointmentMapper mapper;
     private final CrudSupport crud;
     private final PatientService patientService;
     private final SettingsService settingsService;
+    private final PaymentTransactionService transactionService;
     private final ActivityService activityService;
     private final CodeGenerator codeGenerator;
     private final ReportQueries reportQueries;
 
     // ---- queue ----------------------------------------------------------------------
 
-    /** Without an explicit sort the list is the queue: waiting patients first by token, completed ones last. */
+    /** Without an explicit sort the list is the queue: waiting patients first, admitted next, completed last. */
     @Transactional(readOnly = true)
     public PageResponse<AppointmentDto> page(SearchFilter filter) {
         Specification<Appointment> spec = filter.hasSort() ? filterSpec(filter) : Specs.all(filterSpec(filter), queueOrder());
         var pageable = filter.hasSort() ? filter.toPageable("appointmentDate,desc") : filter.toUnsortedPageable();
-        return markDeletePending(crud.page(repository, spec, pageable, mapper::toDto));
+        return enrichQueue(crud.page(repository, spec, pageable, mapper::toDto));
     }
 
     @Transactional(readOnly = true)
     public AppointmentDto get(Long id) {
         AppointmentDto dto = mapper.toDto(find(id));
         dto.setDeletePending(requestRepository.existsByAppointmentIdAndStatus(id, DeleteRequestStatus.PENDING));
+        if (dto.getPatientId() != null) {
+            ipdAdmissionRepository.findFirstByPatientIdAndStatusAndDeletedFalse(dto.getPatientId(), IpdStatus.ADMITTED)
+                    .ifPresent(ipd -> {
+                        dto.setActiveIpdId(ipd.getId());
+                        dto.setActiveIpdCode(ipd.getIpdCode());
+                    });
+        }
         return dto;
     }
 
@@ -107,14 +122,20 @@ public class AppointmentService {
         if (appointment.getAppointmentDate().isAfter(maxDate)) {
             throw BusinessException.badRequest("Appointments can only be booked up to " + Dates.display(maxDate));
         }
+        if (ipdAdmissionRepository.existsByPatientIdAndStatusAndDeletedFalse(appointment.getPatient().getId(), IpdStatus.ADMITTED)) {
+            throw BusinessException.conflict(appointment.getPatient().getFullName() + " is currently admitted in IPD");
+        }
         ensureNotAlreadyQueued(appointment);
         applyVisit(appointment, visitFor(appointment.getPatient().getId(), appointment.getAppointmentDate()));
+        appointment.setPaymentMethod(dto.getPaymentMethod() != null ? dto.getPaymentMethod() : PaymentMethod.CASH);
         assignToken(appointment);
-        return mapper.toDto(saveAndLog(appointment, "CREATED", "booked for " + Dates.display(appointment.getAppointmentDate())
-                + " as " + Enums.label(appointment.getType()).toLowerCase()));
+        Appointment saved = saveAndLog(appointment, "CREATED", "booked for " + Dates.display(appointment.getAppointmentDate())
+                + " as " + Enums.label(appointment.getType()).toLowerCase());
+        transactionService.recordAppointmentFee(saved, saved.getPaymentMethod());
+        return mapper.toDto(saved);
     }
 
-    /** What a booking for this patient (null = new patient) on this date would be: type, fee, validity. */
+    /** What a booking for this patient (null = new patient) on this date would be: type, fee, validity, plus any open conflict. */
     @Transactional(readOnly = true)
     public AppointmentDto preview(Long patientId, LocalDate date) {
         Visit visit = visitFor(patientId, date == null ? LocalDate.now() : date);
@@ -122,6 +143,18 @@ public class AppointmentService {
         dto.setType(visit.type());
         dto.setFee(visit.fee());
         dto.setFollowUpValidUntil(visit.validUntil());
+        if (patientId != null) {
+            ipdAdmissionRepository.findFirstByPatientIdAndStatusAndDeletedFalse(patientId, IpdStatus.ADMITTED)
+                    .ifPresent(ipd -> {
+                        dto.setActiveIpdId(ipd.getId());
+                        dto.setActiveIpdCode(ipd.getIpdCode());
+                    });
+            repository.findFirstByPatientIdAndStatusAndDeletedFalseOrderByAppointmentDateDescIdDesc(
+                            patientId, AppointmentStatus.SCHEDULED)
+                    .ifPresent(open -> dto.setOpenAppointment(new AppointmentDto.OpenAppointmentDto(
+                            open.getId(), open.getAppointmentCode(), open.getAppointmentDate(),
+                            open.getTokenNumber(), open.getType())));
+        }
         return dto;
     }
 
@@ -138,6 +171,21 @@ public class AppointmentService {
         appointment.setStatus(WorkflowStatus.transition(appointment.getStatus(), AppointmentStatus.class, change.status()));
         clearPriority(appointment);
         return mapper.toDto(saveAndLog(appointment, "STATUS_CHANGED", "marked " + Enums.label(appointment.getStatus()).toLowerCase()));
+    }
+
+    /** Closes a past waiting appointment when the patient never arrived (does not count as a completed visit). */
+    @Transactional
+    public AppointmentDto markNoShow(Long id) {
+        Appointment appointment = find(id);
+        if (!appointment.getAppointmentDate().isBefore(LocalDate.now())) {
+            throw BusinessException.badRequest("Only past waiting appointments can be marked missed; request deletion for today's or upcoming bookings");
+        }
+        if (requestRepository.existsByAppointmentIdAndStatus(id, DeleteRequestStatus.PENDING)) {
+            throw BusinessException.conflict("A deletion request is already pending for this appointment");
+        }
+        appointment.setStatus(WorkflowStatus.transition(appointment.getStatus(), AppointmentStatus.class, AppointmentStatus.NO_SHOW.name()));
+        clearPriority(appointment);
+        return mapper.toDto(saveAndLog(appointment, "STATUS_CHANGED", "marked missed (no-show)"));
     }
 
     /** Marks a waiting appointment completed (when the doctor saves the prescription). */
@@ -267,16 +315,20 @@ public class AppointmentService {
         };
     }
 
-    /** Scheduled before completed; acknowledged priority first (FIFO), then by date and original token. */
+    /** Scheduled (waiting) first -> admitted next -> completed last; acknowledged priority first (FIFO), then by date and original token. */
     private List<Order> queueOrders(Root<Appointment> root, CriteriaBuilder cb) {
         var scheduled = cb.equal(root.get("status"), AppointmentStatus.SCHEDULED);
-        var waitingFirst = cb.<Integer>selectCase().when(scheduled, 0).otherwise(1);
+        var admitted = cb.equal(root.get("status"), AppointmentStatus.ADMITTED);
+        var groupOrder = cb.<Integer>selectCase()
+                .when(scheduled, 0)
+                .when(admitted, 1)
+                .otherwise(2);
         var waitingDate = cb.<LocalDate>selectCase().when(scheduled, root.<LocalDate>get("appointmentDate"));
         var acknowledged = cb.and(scheduled, cb.equal(root.get("priorityStatus"), PriorityStatus.ACKNOWLEDGED));
         var priorityRank = cb.<Integer>selectCase().when(acknowledged, 0).otherwise(1);
         var priorityTime = cb.<LocalDateTime>selectCase().when(acknowledged, root.<LocalDateTime>get("priorityRequestedAt"));
         return List.of(
-                cb.asc(waitingFirst),
+                cb.asc(groupOrder),
                 cb.asc(waitingDate),
                 cb.asc(priorityRank),
                 cb.asc(priorityTime),
@@ -289,23 +341,42 @@ public class AppointmentService {
         appointment.setPriorityRequestedAt(null);
     }
 
-    private PageResponse<AppointmentDto> markDeletePending(PageResponse<AppointmentDto> page) {
-        List<Long> ids = page.content().stream().map(AppointmentDto::getId).toList();
-        if (!ids.isEmpty()) {
-            Set<Long> pending = requestRepository.appointmentIdsWithStatus(DeleteRequestStatus.PENDING, ids);
-            page.content().forEach(dto -> dto.setDeletePending(pending.contains(dto.getId())));
+    private PageResponse<AppointmentDto> enrichQueue(PageResponse<AppointmentDto> page) {
+        if (page.content().isEmpty()) {
+            return page;
         }
+        List<Long> ids = page.content().stream().map(AppointmentDto::getId).toList();
+        Set<Long> pending = requestRepository.appointmentIdsWithStatus(DeleteRequestStatus.PENDING, ids);
+        List<Long> patientIds = page.content().stream().map(AppointmentDto::getPatientId).distinct().toList();
+        Map<Long, IpdAdmission> activeByPatient = ipdAdmissionRepository
+                .findByPatientIdInAndStatusAndDeletedFalse(patientIds, IpdStatus.ADMITTED).stream()
+                .collect(Collectors.toMap(ipd -> ipd.getPatient().getId(), Function.identity(), (a, b) -> a));
+        page.content().forEach(dto -> {
+            dto.setDeletePending(pending.contains(dto.getId()));
+            IpdAdmission active = activeByPatient.get(dto.getPatientId());
+            if (active != null) {
+                dto.setActiveIpdId(active.getId());
+                dto.setActiveIpdCode(active.getIpdCode());
+            }
+        });
         return page;
     }
 
     // ---- booking helpers ----------------------------------------------------------------------
 
     private void ensureNotAlreadyQueued(Appointment appointment) {
-        repository.findFirstByPatientIdAndAppointmentDateAndStatus(appointment.getPatient().getId(),
-                        appointment.getAppointmentDate(), AppointmentStatus.SCHEDULED)
+        repository.findFirstByPatientIdAndStatusAndDeletedFalseOrderByAppointmentDateDescIdDesc(
+                        appointment.getPatient().getId(), AppointmentStatus.SCHEDULED)
                 .ifPresent(existing -> {
+                    String visitKind = existing.getType() == AppointmentType.FOLLOW_UP ? "follow-up" : "appointment";
+                    if (existing.getAppointmentDate().equals(appointment.getAppointmentDate())) {
+                        throw BusinessException.conflict(appointment.getPatient().getFullName()
+                                + " is already in the queue for this day (token " + existing.getTokenNumber() + ")");
+                    }
                     throw BusinessException.conflict(appointment.getPatient().getFullName()
-                            + " is already in the queue for this day (token " + existing.getTokenNumber() + ")");
+                            + " already has an open waiting " + visitKind + " from "
+                            + Dates.display(existing.getAppointmentDate()) + " (token " + existing.getTokenNumber()
+                            + " · " + existing.getAppointmentCode() + ")");
                 });
     }
 
@@ -322,13 +393,15 @@ public class AppointmentService {
      */
     private Visit visitFor(Long patientId, LocalDate date) {
         ClinicSettingsDto settings = settingsService.get();
+        int validityDays = settings.getFollowUpValidityDays() == null ? 0 : settings.getFollowUpValidityDays();
+        BigDecimal consultationFee = settings.getConsultationFee() == null ? BigDecimal.ZERO : settings.getConsultationFee();
         return repository.findFirstByPatientIdAndStatusAndTypeOrderByAppointmentDateDesc(
                         patientId, AppointmentStatus.COMPLETED, AppointmentType.CONSULTATION)
-                .map(last -> last.getAppointmentDate().plusDays(settings.getFollowUpValidityDays()))
+                .map(last -> last.getAppointmentDate().plusDays(validityDays))
                 .filter(validUntil -> !date.isAfter(validUntil))
                 .map(validUntil -> new Visit(AppointmentType.FOLLOW_UP, BigDecimal.ZERO, validUntil))
-                .orElseGet(() -> new Visit(AppointmentType.CONSULTATION, settings.getConsultationFee(),
-                        date.plusDays(settings.getFollowUpValidityDays())));
+                .orElseGet(() -> new Visit(AppointmentType.CONSULTATION, consultationFee,
+                        date.plusDays(validityDays)));
     }
 
     private void applyVisit(Appointment appointment, Visit visit) {
@@ -374,6 +447,8 @@ public class AppointmentService {
             throw BusinessException.conflict("This appointment was already completed or removed");
         }
         request.setAppointment(null);
+        transactionService.voidAppointmentTransactions(appointment,
+                "Voided: appointment " + appointment.getAppointmentCode() + " deleted");
         activityService.log(TYPE, appointment.getId(), appointment.getPatient().getId(), "DELETED",
                 label(appointment) + " deleted, approved by " + CurrentUser.usernameOrSystem());
         repository.delete(appointment);

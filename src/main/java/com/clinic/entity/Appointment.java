@@ -2,6 +2,7 @@ package com.clinic.entity;
 
 import com.clinic.enums.AppointmentStatus;
 import com.clinic.enums.AppointmentType;
+import com.clinic.enums.PaymentMethod;
 import com.clinic.enums.PriorityStatus;
 
 import jakarta.persistence.Column;
@@ -54,6 +55,9 @@ public class Appointment extends BaseEntity {
     private AppointmentStatus status = AppointmentStatus.SCHEDULED;
 
     private BigDecimal fee;
+
+    @Enumerated(EnumType.STRING)
+    private PaymentMethod paymentMethod = PaymentMethod.CASH;
 
     @Column(name = "weight_kg", precision = 5, scale = 2)
     private BigDecimal weightKg;

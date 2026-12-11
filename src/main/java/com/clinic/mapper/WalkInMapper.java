@@ -12,6 +12,7 @@ public interface WalkInMapper {
     @Mapping(target = "patientId", source = "patient.id")
     @Mapping(target = "patientCode", source = "patient.patientCode")
     @Mapping(target = "patientName", source = "patient.fullName")
+    @Mapping(target = "patientDeleted", expression = "java(entity.getPatient() != null && entity.getPatient().isDeleted())")
     @Mapping(target = "doctorId", source = "doctor.id")
     @Mapping(target = "doctorName", source = "doctor.fullName")
     WalkInRequestDto toDto(WalkInRequest entity);

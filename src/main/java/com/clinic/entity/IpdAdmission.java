@@ -2,6 +2,8 @@ package com.clinic.entity;
 
 import com.clinic.enums.DischargeCondition;
 import com.clinic.enums.IpdStatus;
+import com.clinic.enums.PaymentMethod;
+import com.clinic.enums.PaymentStatus;
 import com.clinic.util.Dates;
 
 import jakarta.persistence.Column;
@@ -12,6 +14,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -55,6 +58,24 @@ public class IpdAdmission extends BaseEntity {
 
     private String dischargeNotes;
     private String dischargeSummary;
+
+    private BigDecimal roomChargesTotal = BigDecimal.ZERO;
+    private BigDecimal serviceChargesTotal = BigDecimal.ZERO;
+    private BigDecimal discountAmount = BigDecimal.ZERO;
+    private String discountReason;
+    private BigDecimal netPayableAmount = BigDecimal.ZERO;
+    private BigDecimal paidAmount = BigDecimal.ZERO;
+
+    @Enumerated(EnumType.STRING)
+    private PaymentStatus paymentStatus = PaymentStatus.UNBILLED;
+
+    @Enumerated(EnumType.STRING)
+    private PaymentMethod paymentMethod;
+
+    private String paymentReference;
+
+    @Version
+    private Long version;
 
     public long stayDays() {
         return Dates.stayDays(admittedAt, dischargedAt);

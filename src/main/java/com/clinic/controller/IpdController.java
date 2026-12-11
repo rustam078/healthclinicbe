@@ -3,6 +3,8 @@ package com.clinic.controller;
 import com.clinic.dto.ApiResponse;
 import com.clinic.dto.BedDto;
 import com.clinic.dto.IpdAdmissionDto;
+import com.clinic.dto.IpdPaymentRequest;
+import com.clinic.dto.IpdTransferDto;
 import com.clinic.dto.PageResponse;
 import com.clinic.dto.ReportDto;
 import com.clinic.dto.RoomDto;
@@ -66,6 +68,17 @@ public class IpdController {
     @PutMapping("/ipd/{id}")
     public ApiResponse<IpdAdmissionDto> update(@PathVariable Long id, @Validated(OnUpdate.class) @RequestBody IpdAdmissionDto dto) {
         return ApiResponse.ok("Admission updated", ipdService.update(id, dto));
+    }
+
+    @PostMapping("/ipd/{id}/transfer")
+    public ApiResponse<IpdAdmissionDto> transferBed(@PathVariable Long id, @Valid @RequestBody IpdTransferDto dto) {
+        return ApiResponse.ok("Patient shifted to new bed", ipdService.transferBed(id, dto));
+    }
+
+    @PostMapping("/ipd/{id}/payments")
+    @ModuleAccess(Module.REVENUE)
+    public ApiResponse<IpdAdmissionDto> collectPayment(@PathVariable Long id, @Valid @RequestBody IpdPaymentRequest request) {
+        return ApiResponse.ok("Payment recorded", ipdService.collectPayment(id, request));
     }
 
     @PostMapping("/ipd/{id}/discharge")

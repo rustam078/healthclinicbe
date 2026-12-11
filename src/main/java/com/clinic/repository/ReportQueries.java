@@ -41,6 +41,26 @@ public class ReportQueries {
         return group(type, spec, (root, cb) -> cb.function("date", LocalDate.class, Specs.path(root, field)));
     }
 
+    /** Sums per calendar day of a timestamp column. */
+    public <E> Map<String, BigDecimal> sumByDay(Class<E> type, Specification<E> spec, String dateField, String sumField) {
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<Tuple> query = cb.createTupleQuery();
+        Root<E> root = query.from(type);
+        Expression<?> day = cb.function("date", LocalDate.class, Specs.path(root, dateField));
+        Expression<BigDecimal> sum = cb.sum(Specs.<BigDecimal>path(root, sumField));
+        query.multiselect(day, sum).groupBy(day).orderBy(cb.asc(day));
+        restrict(query, spec.toPredicate(root, query, cb));
+        Map<String, BigDecimal> map = new LinkedHashMap<>();
+        for (Tuple row : entityManager.createQuery(query).getResultList()) {
+            Object rawDay = row.get(0);
+            if (rawDay != null) {
+                BigDecimal val = row.get(1, BigDecimal.class);
+                map.put(rawDay.toString(), val == null ? BigDecimal.ZERO : val);
+            }
+        }
+        return map;
+    }
+
     public <E> BigDecimal sum(Class<E> type, Specification<E> spec, String field) {
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         CriteriaQuery<BigDecimal> query = cb.createQuery(BigDecimal.class);
@@ -49,6 +69,25 @@ public class ReportQueries {
         restrict(query, spec.toPredicate(root, query, cb));
         BigDecimal total = entityManager.createQuery(query).getSingleResult();
         return total == null ? BigDecimal.ZERO : total;
+    }
+
+    public <E> Map<String, BigDecimal> sumBy(Class<E> type, Specification<E> spec, String groupField, String sumField) {
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<Tuple> query = cb.createTupleQuery();
+        Root<E> root = query.from(type);
+        Expression<?> key = Specs.path(root, groupField);
+        Expression<BigDecimal> sum = cb.sum(Specs.<BigDecimal>path(root, sumField));
+        query.multiselect(key, sum).groupBy(key).orderBy(cb.asc(key));
+        restrict(query, spec.toPredicate(root, query, cb));
+        Map<String, BigDecimal> map = new LinkedHashMap<>();
+        for (Tuple row : entityManager.createQuery(query).getResultList()) {
+            Object rawKey = row.get(0);
+            if (rawKey != null) {
+                BigDecimal val = row.get(1, BigDecimal.class);
+                map.put(rawKey.toString(), val == null ? BigDecimal.ZERO : val);
+            }
+        }
+        return map;
     }
 
     private <E> Map<String, Long> group(Class<E> type, Specification<E> spec,

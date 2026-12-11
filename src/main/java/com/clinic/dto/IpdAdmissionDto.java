@@ -7,9 +7,12 @@ import com.clinic.enums.Access;
 import com.clinic.enums.DischargeCondition;
 import com.clinic.enums.Gender;
 import com.clinic.enums.IpdStatus;
+import com.clinic.enums.PaymentMethod;
+import com.clinic.enums.PaymentStatus;
 import com.clinic.enums.RoomType;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -19,6 +22,7 @@ import lombok.Setter;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 
 /** Used for admission, edits and (with the OnDischarge group) the discharge request. */
 @Getter
@@ -48,6 +52,9 @@ public class IpdAdmissionDto extends AuditedDto {
 
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private String patientAgeText;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private boolean patientDeleted;
 
     /** Set automatically to the clinic doctor. */
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
@@ -103,5 +110,46 @@ public class IpdAdmissionDto extends AuditedDto {
     private Long stayDays;
 
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private BigDecimal roomChargesTotal;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private BigDecimal serviceChargesTotal;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private BigDecimal subtotalAmount;
+
+    @DecimalMin(groups = OnDischarge.class, value = "0.0", message = "Discount cannot be negative")
+    private BigDecimal discountAmount;
+
+    @Size(groups = OnDischarge.class, max = 255, message = "Discount reason must be at most 255 characters")
+    private String discountReason;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private BigDecimal netPayableAmount;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private BigDecimal paidAmount;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private BigDecimal balanceDue;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private PaymentStatus paymentStatus;
+
+    private PaymentMethod paymentMethod;
+
+    @Size(groups = OnDischarge.class, max = 100, message = "Payment reference must be at most 100 characters")
+    private String paymentReference;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private BigDecimal estimatedCharges;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private List<IpdStayDto> stays = List.of();
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private List<IpdChargeDto> charges = List.of();
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private List<PaymentTransactionDto> payments = List.of();
 }

@@ -33,7 +33,6 @@ public class Patient extends BaseEntity {
     private String emergencyContactName;
     private String emergencyContactPhone;
     private String bloodGroup;
-    private String allergies;
 
     @Enumerated(EnumType.STRING)
     private PatientStatus status = PatientStatus.ACTIVE;

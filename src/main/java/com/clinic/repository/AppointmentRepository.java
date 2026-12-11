@@ -12,6 +12,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 public interface AppointmentRepository extends BaseRepository<Appointment> {
@@ -28,4 +30,15 @@ public interface AppointmentRepository extends BaseRepository<Appointment> {
 
     Optional<Appointment> findFirstByPatientIdAndAppointmentDateAndStatus(
             Long patientId, LocalDate date, AppointmentStatus status);
+
+    Optional<Appointment> findFirstByPatientIdAndStatusAndDeletedFalseOrderByAppointmentDateDescIdDesc(
+            Long patientId, AppointmentStatus status);
+
+    List<Appointment> findByPatientIdAndStatusAndDeletedFalse(Long patientId, AppointmentStatus status);
+
+    boolean existsByPatientIdAndStatusAndDeletedFalse(Long patientId, AppointmentStatus status);
+
+    @EntityGraph(attributePaths = {"patient", "doctor"})
+    List<Appointment> findByPatientIdAndIdNotAndStatusInAndDeletedFalseOrderByAppointmentDateDescTokenNumberDesc(
+            Long patientId, Long id, Collection<AppointmentStatus> statuses, Pageable pageable);
 }

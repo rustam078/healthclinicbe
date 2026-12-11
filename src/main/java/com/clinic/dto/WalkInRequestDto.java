@@ -38,6 +38,9 @@ public class WalkInRequestDto extends AuditedDto {
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private String patientName;
 
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private boolean patientDeleted;
+
     private Long doctorId;
 
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)

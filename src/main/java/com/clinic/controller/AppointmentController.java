@@ -72,6 +72,13 @@ public class AppointmentController {
         return ApiResponse.ok("Appointment status updated", appointmentService.changeStatus(id, change));
     }
 
+    /** Allows front-desk staff (or doctor) to close a missed waiting appointment from a past date. */
+    @PatchMapping("/appointments/{id}/no-show")
+    public ApiResponse<AppointmentDto> markNoShow(@PathVariable Long id) {
+        accessGuard.requireAny(Action.APPOINTMENT_BOOK, Action.APPOINTMENT_COMPLETE);
+        return ApiResponse.ok("Appointment marked missed", appointmentService.markNoShow(id));
+    }
+
     @PostMapping("/appointments/{id}/priority")
     public ApiResponse<AppointmentDto> requestPriority(@PathVariable Long id) {
         accessGuard.requireAction(Action.APPOINTMENT_PRIORITIZE);

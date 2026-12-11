@@ -19,6 +19,9 @@ public final class ValidationGroups {
     public interface OnUpdate extends Default {
     }
 
+    public interface OnPatientForm {
+    }
+
     public interface OnDischarge {
     }
 

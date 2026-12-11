@@ -16,6 +16,16 @@ class AccessControlTest extends ApiTestSupport {
 
     @Test
     @WithAnonymousUser
+    void seededDefaultUsersCanSignInWithDefaultPassword() throws Exception {
+        for (String username : List.of("admin", "doctor", "staff")) {
+            Call login = post("/api/auth/login", Map.of("username", username, "password", "Test123!"));
+            assertThat(login.status()).isEqualTo(200);
+            assertThat(login.data().path("username").asText()).isEqualTo(username);
+        }
+    }
+
+    @Test
+    @WithAnonymousUser
     void signedOutUsersOnlySeePublicBranding() throws Exception {
         assertThat(get("/api/settings").status()).isEqualTo(200);
         assertThat(get("/api/patients").status()).isEqualTo(401);
@@ -36,8 +46,14 @@ class AccessControlTest extends ApiTestSupport {
         assertThat(patch("/api/walk-ins/1/status", Map.of("status", "COMPLETED")).status()).isEqualTo(403);
         assertThat(post("/api/appointments/1/priority", null).status()).isEqualTo(403);
         assertThat(patch("/api/appointments/99999/priority/acknowledge", null).status()).isNotEqualTo(403);
+        assertThat(patch("/api/appointments/99999/no-show", null).status()).isNotEqualTo(403);
         assertThat(call(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/appointments/1/priority"), null).status()).isEqualTo(403);
         assertThat(get("/api/settings/logo").status()).isNotEqualTo(403);
+        assertThat(get("/api/ipd-services").status()).isEqualTo(200);
+        assertThat(post("/api/ipd-services", Map.of("name", "Blocked Service")).status()).isEqualTo(403);
+        assertThat(post("/api/ipd/99999/charges/batch", Map.of()).status()).isNotEqualTo(403);
+        assertThat(get("/api/transactions").status()).isEqualTo(200);
+        assertThat(post("/api/ipd/99999/payments", Map.of("amount", 100, "paymentMethod", "CASH")).status()).isNotEqualTo(403);
         assertThat(get("/api/users").status()).isEqualTo(403);
         assertThat(get("/api/permissions").status()).isEqualTo(403);
     }
@@ -52,6 +68,9 @@ class AccessControlTest extends ApiTestSupport {
         assertThat(post("/api/walk-ins", Map.of("guestName", "Guest")).status()).isEqualTo(403);
         assertThat(patch("/api/appointments/1/priority/acknowledge", null).status()).isEqualTo(403);
         assertThat(patch("/api/appointment-delete-requests/99999/status", Map.of("status", "APPROVED")).status()).isNotEqualTo(403);
+        assertThat(post("/api/ipd", Map.of("patientId", 1)).status()).isNotEqualTo(403);
+        assertThat(get("/api/transactions").status()).isEqualTo(200);
+        assertThat(post("/api/ipd/99999/payments", Map.of("amount", 100, "paymentMethod", "CASH")).status()).isEqualTo(403);
         assertThat(post("/api/patients", Map.of("fullName", "New", "phone", "9876543210", "gender", "MALE")).status()).isEqualTo(403);
         assertThat(get("/api/users").status()).isEqualTo(403);
         assertThat(get("/api/permissions").status()).isEqualTo(403);

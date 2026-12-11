@@ -22,7 +22,12 @@ public interface AppointmentMapper {
     @Mapping(target = "patientDateOfBirth", source = "patient.dateOfBirth")
     @Mapping(target = "patientAgeText", expression = "java(Dates.ageText(entity.getPatient().getDateOfBirth()))")
     @Mapping(target = "patientAddress", source = "patient.address")
+    @Mapping(target = "patientEmergencyContactName", source = "patient.emergencyContactName")
+    @Mapping(target = "patientDeleted", source = "patient.deleted")
     @Mapping(target = "doctorName", source = "doctor.fullName")
+    @Mapping(target = "activeIpdId", ignore = true)
+    @Mapping(target = "activeIpdCode", ignore = true)
+    @Mapping(target = "openAppointment", ignore = true)
     AppointmentDto toDto(Appointment entity);
 
     /** Only the date and optional vitals come from the client; patient, doctor, token, type, fee, status and priority are set by the service. */

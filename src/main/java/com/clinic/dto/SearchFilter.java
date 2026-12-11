@@ -22,9 +22,11 @@ public class SearchFilter {
     private String search;
     private String status;
     private String type;
+    private String paymentMethod;
     private Long doctorId;
     private Long patientId;
     private Long roomId;
+    private Long admissionId;
     private String entityType;
     private Long entityId;
     /** Patients only: leave out patients who are currently admitted (used when admitting). */

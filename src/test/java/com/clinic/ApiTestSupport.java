@@ -71,7 +71,13 @@ public abstract class ApiTestSupport {
     }
 
     protected long createPatient() throws Exception {
-        return post("/api/patients", Map.of("fullName", "Test Patient " + unique + " " + (++sequence), "phone", phone(), "gender", "FEMALE")).id();
+        return post("/api/patients", Map.of(
+                "fullName", "Test Patient " + unique + " " + (++sequence),
+                "phone", phone(),
+                "gender", "FEMALE",
+                "dateOfBirth", LocalDate.now().minusYears(5).toString(),
+                "emergencyContactName", "Parent " + unique,
+                "address", "Street 10, City")).id();
     }
 
     protected long createBed() throws Exception {

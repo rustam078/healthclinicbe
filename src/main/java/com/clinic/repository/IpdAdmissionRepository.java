@@ -8,7 +8,9 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 public interface IpdAdmissionRepository extends BaseRepository<IpdAdmission> {
 
@@ -22,6 +24,10 @@ public interface IpdAdmissionRepository extends BaseRepository<IpdAdmission> {
 
     @EntityGraph(attributePaths = {"patient", "bed"})
     List<IpdAdmission> findByStatusAndDeletedFalse(IpdStatus status);
+
+    List<IpdAdmission> findByPatientIdInAndStatusAndDeletedFalse(Collection<Long> patientIds, IpdStatus status);
+
+    Optional<IpdAdmission> findFirstByPatientIdAndStatusAndDeletedFalse(Long patientId, IpdStatus status);
 
     boolean existsByPatientIdAndStatusAndDeletedFalse(Long patientId, IpdStatus status);
 

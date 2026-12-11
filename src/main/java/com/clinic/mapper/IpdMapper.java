@@ -27,6 +27,7 @@ public interface IpdMapper {
     @Mapping(target = "patientGender", source = "patient.gender")
     @Mapping(target = "patientAge", expression = "java(Dates.age(entity.getPatient().getDateOfBirth()))")
     @Mapping(target = "patientAgeText", expression = "java(Dates.ageText(entity.getPatient().getDateOfBirth()))")
+    @Mapping(target = "patientDeleted", source = "patient.deleted")
     @Mapping(target = "doctorId", source = "doctor.id")
     @Mapping(target = "doctorName", source = "doctor.fullName")
     @Mapping(target = "bedId", source = "bed.id")
@@ -34,6 +35,13 @@ public interface IpdMapper {
     @Mapping(target = "roomNumber", source = "bed.room.roomNumber")
     @Mapping(target = "roomType", source = "bed.room.roomType")
     @Mapping(target = "dailyCharge", source = "bed.room.dailyCharge")
+    @Mapping(target = "stays", ignore = true)
+    @Mapping(target = "charges", ignore = true)
+    @Mapping(target = "payments", ignore = true)
+    @Mapping(target = "roomChargesTotal", ignore = true)
+    @Mapping(target = "serviceChargesTotal", ignore = true)
+    @Mapping(target = "subtotalAmount", ignore = true)
+    @Mapping(target = "balanceDue", ignore = true)
     IpdAdmissionDto toDto(IpdAdmission entity);
 
     @Mapping(target = "patient", ignore = true)
@@ -45,6 +53,16 @@ public interface IpdMapper {
     @Mapping(target = "dischargeCondition", ignore = true)
     @Mapping(target = "dischargeNotes", ignore = true)
     @Mapping(target = "dischargeSummary", ignore = true)
+    @Mapping(target = "roomChargesTotal", ignore = true)
+    @Mapping(target = "serviceChargesTotal", ignore = true)
+    @Mapping(target = "discountAmount", ignore = true)
+    @Mapping(target = "discountReason", ignore = true)
+    @Mapping(target = "netPayableAmount", ignore = true)
+    @Mapping(target = "paidAmount", ignore = true)
+    @Mapping(target = "paymentStatus", ignore = true)
+    @Mapping(target = "paymentMethod", ignore = true)
+    @Mapping(target = "paymentReference", ignore = true)
+    @Mapping(target = "version", ignore = true)
     IpdAdmission toEntity(IpdAdmissionDto dto);
 
     @Mapping(target = "patient", ignore = true)
@@ -56,6 +74,16 @@ public interface IpdMapper {
     @Mapping(target = "dischargeCondition", ignore = true)
     @Mapping(target = "dischargeNotes", ignore = true)
     @Mapping(target = "dischargeSummary", ignore = true)
+    @Mapping(target = "roomChargesTotal", ignore = true)
+    @Mapping(target = "serviceChargesTotal", ignore = true)
+    @Mapping(target = "discountAmount", ignore = true)
+    @Mapping(target = "discountReason", ignore = true)
+    @Mapping(target = "netPayableAmount", ignore = true)
+    @Mapping(target = "paidAmount", ignore = true)
+    @Mapping(target = "paymentStatus", ignore = true)
+    @Mapping(target = "paymentMethod", ignore = true)
+    @Mapping(target = "paymentReference", ignore = true)
+    @Mapping(target = "version", ignore = true)
     void updateEntity(IpdAdmissionDto dto, @MappingTarget IpdAdmission entity);
 
     /** Copies only the discharge fields. */

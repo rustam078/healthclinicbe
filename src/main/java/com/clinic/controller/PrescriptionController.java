@@ -1,6 +1,7 @@
 package com.clinic.controller;
 
 import com.clinic.dto.ApiResponse;
+import com.clinic.dto.PastPrescriptionDto;
 import com.clinic.dto.PrescriptionDto;
 import com.clinic.entity.Prescription;
 import com.clinic.enums.Access;
@@ -20,6 +21,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
+
 /**
  * Prescription pad of an appointment. Viewing needs the "view prescriptions" (or write) action; writing needs the
  * "write prescriptions" action; changing a completed prescription is for administrators only.
@@ -37,6 +40,12 @@ public class PrescriptionController {
     public ApiResponse<PrescriptionDto> get(@PathVariable Long appointmentId) {
         accessGuard.requireAny(Action.PRESCRIPTION_VIEW, Action.APPOINTMENT_COMPLETE);
         return ApiResponse.ok(prescriptionService.get(appointmentId, canWrite(), accessGuard.isAdmin()));
+    }
+
+    @GetMapping("/history")
+    public ApiResponse<List<PastPrescriptionDto>> history(@PathVariable Long appointmentId) {
+        accessGuard.requireAny(Action.PRESCRIPTION_VIEW, Action.APPOINTMENT_COMPLETE);
+        return ApiResponse.ok(prescriptionService.history(appointmentId));
     }
 
     @PutMapping

@@ -5,6 +5,7 @@ import com.clinic.dto.PageResponse;
 import com.clinic.dto.PatientDto;
 import com.clinic.dto.SearchFilter;
 import com.clinic.dto.ValidationGroups.OnCreate;
+import com.clinic.dto.ValidationGroups.OnPatientForm;
 import com.clinic.dto.ValidationGroups.OnUpdate;
 import com.clinic.enums.Module;
 import com.clinic.security.ModuleAccess;
@@ -43,12 +44,12 @@ public class PatientController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public ApiResponse<PatientDto> create(@Validated(OnCreate.class) @RequestBody PatientDto dto) {
+    public ApiResponse<PatientDto> create(@Validated({OnCreate.class, OnPatientForm.class}) @RequestBody PatientDto dto) {
         return ApiResponse.ok("Patient registered", patientService.create(dto));
     }
 
     @PutMapping("/{id}")
-    public ApiResponse<PatientDto> update(@PathVariable Long id, @Validated(OnUpdate.class) @RequestBody PatientDto dto) {
+    public ApiResponse<PatientDto> update(@PathVariable Long id, @Validated({OnUpdate.class, OnPatientForm.class}) @RequestBody PatientDto dto) {
         return ApiResponse.ok("Patient updated", patientService.update(id, dto));
     }
 
