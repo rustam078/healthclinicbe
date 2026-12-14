@@ -2,12 +2,16 @@ package com.clinic.controller;
 
 import com.clinic.dto.ApiResponse;
 import com.clinic.dto.BedDto;
+import com.clinic.dto.BuildingFloorsRequest;
+import com.clinic.dto.FloorDto;
+import com.clinic.dto.FloorRoomsBatchRequest;
 import com.clinic.dto.IpdAdmissionDto;
 import com.clinic.dto.IpdPaymentRequest;
 import com.clinic.dto.IpdTransferDto;
 import com.clinic.dto.PageResponse;
 import com.clinic.dto.ReportDto;
 import com.clinic.dto.RoomDto;
+import com.clinic.dto.RoomTypeDto;
 import com.clinic.dto.SearchFilter;
 import com.clinic.dto.StatusChangeDto;
 import com.clinic.dto.ValidationGroups.OnCreate;
@@ -92,6 +96,75 @@ public class IpdController {
         return ApiResponse.ok(ipdService.report(filter));
     }
 
+    // ---- room types & floors (Settings) ---------------------------------------------------
+
+    @GetMapping("/room-types")
+    @ModuleAccess(value = Module.SETTINGS, readOpen = true)
+    public ApiResponse<PageResponse<RoomTypeDto>> roomTypes(SearchFilter filter) {
+        return ApiResponse.ok(ipdService.roomTypes(filter));
+    }
+
+    @PostMapping("/room-types")
+    @ResponseStatus(HttpStatus.CREATED)
+    @ModuleAccess(Module.SETTINGS)
+    public ApiResponse<RoomTypeDto> createRoomType(@Validated(OnCreate.class) @RequestBody RoomTypeDto dto) {
+        return ApiResponse.ok("Room type saved", ipdService.createRoomType(dto));
+    }
+
+    @PutMapping("/room-types/{id}")
+    @ModuleAccess(Module.SETTINGS)
+    public ApiResponse<RoomTypeDto> updateRoomType(@PathVariable Long id, @Validated(OnUpdate.class) @RequestBody RoomTypeDto dto) {
+        return ApiResponse.ok("Room type updated", ipdService.updateRoomType(id, dto));
+    }
+
+    @DeleteMapping("/room-types/{id}")
+    @ModuleAccess(Module.SETTINGS)
+    public ApiResponse<Void> deleteRoomType(@PathVariable Long id) {
+        ipdService.deleteRoomType(id);
+        return ApiResponse.ok("Room type deleted", null);
+    }
+
+    @GetMapping("/floors")
+    @ModuleAccess(value = Module.SETTINGS, readOpen = true)
+    public ApiResponse<PageResponse<FloorDto>> floors(SearchFilter filter) {
+        return ApiResponse.ok(ipdService.floors(filter));
+    }
+
+    @PostMapping("/floors")
+    @ResponseStatus(HttpStatus.CREATED)
+    @ModuleAccess(Module.SETTINGS)
+    public ApiResponse<FloorDto> createFloor(@Validated(OnCreate.class) @RequestBody FloorDto dto) {
+        return ApiResponse.ok("Floor saved", ipdService.createFloor(dto));
+    }
+
+    @PostMapping("/floors/batch")
+    @ResponseStatus(HttpStatus.CREATED)
+    @ModuleAccess(Module.SETTINGS)
+    public ApiResponse<java.util.List<FloorDto>> createBuildingFloors(@Valid @RequestBody BuildingFloorsRequest request) {
+        return ApiResponse.ok("Building floors created", ipdService.createBuildingFloors(request));
+    }
+
+    @PutMapping("/floors/{id}")
+    @ModuleAccess(Module.SETTINGS)
+    public ApiResponse<FloorDto> updateFloor(@PathVariable Long id, @Validated(OnUpdate.class) @RequestBody FloorDto dto) {
+        return ApiResponse.ok("Floor updated", ipdService.updateFloor(id, dto));
+    }
+
+    @DeleteMapping("/floors/{id}")
+    @ModuleAccess(Module.SETTINGS)
+    public ApiResponse<Void> deleteFloor(@PathVariable Long id) {
+        ipdService.deleteFloor(id);
+        return ApiResponse.ok("Floor deleted", null);
+    }
+
+    @PostMapping("/floors/{id}/rooms/batch")
+    @ResponseStatus(HttpStatus.CREATED)
+    @ModuleAccess(Module.SETTINGS)
+    public ApiResponse<java.util.List<RoomDto>> createFloorRoomsBatch(@PathVariable Long id,
+                                                                      @Valid @RequestBody FloorRoomsBatchRequest request) {
+        return ApiResponse.ok("Rooms added to floor", ipdService.createFloorRoomsBatch(id, request));
+    }
+
     // ---- rooms (Settings) -------------------------------------------------------------------
 
     @GetMapping("/rooms")
@@ -136,16 +209,19 @@ public class IpdController {
 
     @PostMapping("/beds")
     @ResponseStatus(HttpStatus.CREATED)
+    @ModuleAccess(Module.SETTINGS)
     public ApiResponse<BedDto> createBed(@Validated(OnCreate.class) @RequestBody BedDto dto) {
         return ApiResponse.ok("Bed saved", ipdService.createBed(dto));
     }
 
     @PutMapping("/beds/{id}")
+    @ModuleAccess(Module.SETTINGS)
     public ApiResponse<BedDto> updateBed(@PathVariable Long id, @Validated(OnUpdate.class) @RequestBody BedDto dto) {
         return ApiResponse.ok("Bed updated", ipdService.updateBed(id, dto));
     }
 
     @DeleteMapping("/beds/{id}")
+    @ModuleAccess(Module.SETTINGS)
     public ApiResponse<Void> deleteBed(@PathVariable Long id) {
         ipdService.deleteBed(id);
         return ApiResponse.ok("Bed deleted", null);

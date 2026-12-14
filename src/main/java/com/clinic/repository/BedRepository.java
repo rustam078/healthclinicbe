@@ -11,10 +11,12 @@ import org.springframework.data.jpa.repository.EntityGraph;
 public interface BedRepository extends BaseRepository<Bed> {
 
     @Override
-    @EntityGraph(attributePaths = "room")
+    @EntityGraph(attributePaths = {"room", "room.floor", "room.roomType"})
     Page<Bed> findAll(Specification<Bed> spec, Pageable pageable);
 
     long countByStatusAndDeletedFalseAndRoomDeletedFalse(BedStatus status);
 
     long countByDeletedFalseAndRoomDeletedFalse();
+
+    long countByRoomFloorIdAndDeletedFalseAndRoomDeletedFalse(Long floorId);
 }

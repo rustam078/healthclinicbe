@@ -44,9 +44,9 @@ CREATE TABLE ipd_bed_stays (
     id            BIGSERIAL PRIMARY KEY,
     admission_id  BIGINT         NOT NULL REFERENCES ipd_admissions (id),
     bed_id        BIGINT         NOT NULL REFERENCES beds (id),
-    room_number   VARCHAR(20)    NOT NULL,
-    room_type     VARCHAR(20)    NOT NULL
-                  CHECK (room_type IN ('GENERAL', 'SEMI_PRIVATE', 'PRIVATE', 'ICU')),
+    floor_name    VARCHAR(60),
+    room_number   VARCHAR(30)    NOT NULL,
+    room_type     VARCHAR(60)    NOT NULL,
     bed_number    VARCHAR(20)    NOT NULL,
     daily_rate    NUMERIC(10, 2) NOT NULL CHECK (daily_rate >= 0),
     started_at    TIMESTAMP      NOT NULL,

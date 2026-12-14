@@ -1,6 +1,9 @@
 package com.clinic.service;
 
 import com.clinic.dto.BedDto;
+import com.clinic.dto.BuildingFloorsRequest;
+import com.clinic.dto.FloorDto;
+import com.clinic.dto.FloorRoomsBatchRequest;
 import com.clinic.dto.IpdAdmissionDto;
 import com.clinic.dto.IpdChargeDto;
 import com.clinic.dto.IpdPaymentRequest;
@@ -10,33 +13,37 @@ import com.clinic.dto.PageResponse;
 import com.clinic.dto.PaymentTransactionDto;
 import com.clinic.dto.ReportDto;
 import com.clinic.dto.RoomDto;
+import com.clinic.dto.RoomTypeDto;
 import com.clinic.dto.SearchFilter;
 import com.clinic.dto.StatusChangeDto;
 import com.clinic.entity.Appointment;
 import com.clinic.entity.Bed;
+import com.clinic.entity.Floor;
 import com.clinic.entity.IpdAdmission;
 import com.clinic.entity.IpdBedStay;
 import com.clinic.entity.IpdCharge;
 import com.clinic.entity.PaymentTransaction;
 import com.clinic.entity.Room;
+import com.clinic.entity.RoomTypeEntity;
 import com.clinic.enums.AppointmentStatus;
 import com.clinic.enums.BedStatus;
 import com.clinic.enums.IpdStatus;
 import com.clinic.enums.PaymentMethod;
 import com.clinic.enums.PaymentStatus;
-import com.clinic.enums.RoomType;
 import com.clinic.enums.TransactionSource;
 import com.clinic.enums.TransactionStatus;
 import com.clinic.exception.BusinessException;
 import com.clinic.mapper.IpdMapper;
 import com.clinic.repository.AppointmentRepository;
 import com.clinic.repository.BedRepository;
+import com.clinic.repository.FloorRepository;
 import com.clinic.repository.IpdAdmissionRepository;
 import com.clinic.repository.IpdBedStayRepository;
 import com.clinic.repository.IpdChargeRepository;
 import com.clinic.repository.PaymentTransactionRepository;
 import com.clinic.repository.ReportQueries;
 import com.clinic.repository.RoomRepository;
+import com.clinic.repository.RoomTypeRepository;
 import com.clinic.repository.Specs;
 import com.clinic.util.CodeGenerator;
 import com.clinic.util.CodeGenerator.CodeType;
@@ -55,9 +62,11 @@ import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -74,6 +83,8 @@ public class IpdService {
     private final IpdBedStayRepository stayRepository;
     private final IpdChargeRepository chargeRepository;
     private final PaymentTransactionRepository transactionRepository;
+    private final RoomTypeRepository roomTypeRepository;
+    private final FloorRepository floorRepository;
     private final RoomRepository roomRepository;
     private final BedRepository bedRepository;
     private final IpdMapper mapper;
@@ -290,11 +301,174 @@ public class IpdService {
                 reportQueries.countByDay(IpdAdmission.class, spec, "admittedAt"), amounts(all), page(filter));
     }
 
+    // ---- room types (Settings) ---------------------------------------------------------------
+
+    @Transactional(readOnly = true)
+    public PageResponse<RoomTypeDto> roomTypes(SearchFilter filter) {
+        Boolean active = filter.getStatus() == null ? null : "ACTIVE".equalsIgnoreCase(filter.getStatus());
+        Specification<RoomTypeEntity> spec = Specs.all(
+                Specs.containsAny(filter.getSearch(), "name", "description"),
+                Specs.eq("active", active));
+        return crud.page(roomTypeRepository, spec, filter.toPageable("name,asc"), mapper::toDto);
+    }
+
+    @Transactional
+    public RoomTypeDto createRoomType(RoomTypeDto dto) {
+        String name = dto.getName().trim();
+        if (roomTypeRepository.existsByNameIgnoreCaseAndDeletedFalse(name)) {
+            throw BusinessException.conflict("Room type '" + name + "' already exists");
+        }
+        RoomTypeEntity entity = mapper.toEntity(dto);
+        entity.setName(name);
+        entity.setDescription(trimToNull(dto.getDescription()));
+        entity.setActive(dto.getActive() == null || dto.getActive());
+        RoomTypeEntity saved = crud.save(roomTypeRepository, entity);
+        logSettings("ROOM_TYPE", saved.getId(), "Room type '" + saved.getName() + "' created");
+        return mapper.toDto(saved);
+    }
+
+    @Transactional
+    public RoomTypeDto updateRoomType(Long id, RoomTypeDto dto) {
+        RoomTypeEntity entity = findRoomType(id);
+        String name = dto.getName().trim();
+        if (roomTypeRepository.existsByNameIgnoreCaseAndDeletedFalseAndIdNot(name, id)) {
+            throw BusinessException.conflict("Room type '" + name + "' already exists");
+        }
+        mapper.updateEntity(dto, entity);
+        entity.setName(name);
+        entity.setDescription(trimToNull(dto.getDescription()));
+        entity.setActive(dto.getActive() == null || dto.getActive());
+        RoomTypeEntity saved = crud.save(roomTypeRepository, entity);
+        logSettings("ROOM_TYPE", id, "Room type '" + saved.getName() + "' updated");
+        return mapper.toDto(saved);
+    }
+
+    @Transactional
+    public void deleteRoomType(Long id) {
+        RoomTypeEntity entity = findRoomType(id);
+        if (roomRepository.existsByRoomTypeIdAndDeletedFalse(id)) {
+            throw BusinessException.conflict("Room type '" + entity.getName() + "' is assigned to rooms and cannot be removed");
+        }
+        crud.softDelete(roomTypeRepository, entity);
+        logSettings("ROOM_TYPE", id, "Room type '" + entity.getName() + "' removed");
+    }
+
+    // ---- floors & building setup (Settings) --------------------------------------------------
+
+    @Transactional(readOnly = true)
+    public PageResponse<FloorDto> floors(SearchFilter filter) {
+        Boolean active = filter.getStatus() == null ? null : "ACTIVE".equalsIgnoreCase(filter.getStatus());
+        Specification<Floor> spec = Specs.all(
+                Specs.containsAny(filter.getSearch(), "name", "notes"),
+                Specs.eq("active", active));
+        return crud.page(floorRepository, spec, filter.toPageable("floorNumber,asc"), this::toFloorDto);
+    }
+
+    @Transactional
+    public FloorDto createFloor(FloorDto dto) {
+        String name = dto.getName().trim();
+        if (floorRepository.existsByFloorNumberAndDeletedFalse(dto.getFloorNumber())) {
+            throw BusinessException.conflict("Floor number " + dto.getFloorNumber() + " already exists");
+        }
+        if (floorRepository.existsByNameIgnoreCaseAndDeletedFalse(name)) {
+            throw BusinessException.conflict("Floor '" + name + "' already exists");
+        }
+        Floor floor = mapper.toEntity(dto);
+        floor.setName(name);
+        floor.setNotes(trimToNull(dto.getNotes()));
+        floor.setActive(dto.getActive() == null || dto.getActive());
+        Floor saved = crud.save(floorRepository, floor);
+        logSettings("FLOOR", saved.getId(), "Floor '" + saved.getName() + "' created");
+        return toFloorDto(saved);
+    }
+
+    @Transactional
+    public FloorDto updateFloor(Long id, FloorDto dto) {
+        Floor floor = findFloor(id);
+        String name = dto.getName().trim();
+        if (floorRepository.existsByFloorNumberAndDeletedFalseAndIdNot(dto.getFloorNumber(), id)) {
+            throw BusinessException.conflict("Floor number " + dto.getFloorNumber() + " already exists");
+        }
+        if (floorRepository.existsByNameIgnoreCaseAndDeletedFalseAndIdNot(name, id)) {
+            throw BusinessException.conflict("Floor '" + name + "' already exists");
+        }
+        mapper.updateEntity(dto, floor);
+        floor.setName(name);
+        floor.setNotes(trimToNull(dto.getNotes()));
+        floor.setActive(dto.getActive() == null || dto.getActive());
+        Floor saved = crud.save(floorRepository, floor);
+        logSettings("FLOOR", id, "Floor '" + saved.getName() + "' updated");
+        return toFloorDto(saved);
+    }
+
+    @Transactional
+    public void deleteFloor(Long id) {
+        Floor floor = findFloor(id);
+        if (roomRepository.existsByFloorIdAndDeletedFalse(id)) {
+            throw BusinessException.conflict("Floor '" + floor.getName() + "' has rooms and cannot be removed");
+        }
+        crud.softDelete(floorRepository, floor);
+        logSettings("FLOOR", id, "Floor '" + floor.getName() + "' removed");
+    }
+
+    /** Generates sequential hospital floors (e.g. 3 floors starting at Ground Floor 0 -> 0, 1, 2). */
+    @Transactional
+    public List<FloorDto> createBuildingFloors(BuildingFloorsRequest request) {
+        boolean includeGround = request.getIncludeGroundFloor() == null || request.getIncludeGroundFloor();
+        int total = request.getTotalFloors();
+        int created = 0;
+        for (int i = 0; i < total; i++) {
+            int number = includeGround ? i : (i + 1);
+            if (floorRepository.existsByFloorNumberAndDeletedFalse(number)) {
+                continue;
+            }
+            Floor floor = new Floor();
+            floor.setFloorNumber(number);
+            floor.setName(uniqueFloorName(defaultFloorName(number), number));
+            floor.setActive(true);
+            crud.save(floorRepository, floor);
+            created++;
+        }
+        if (created > 0) {
+            logSettings("FLOOR", 0L, "Generated " + created + " building floor" + (created == 1 ? "" : "s"));
+        }
+        return floorRepository.findAllByDeletedFalseOrderByFloorNumberAsc().stream().map(this::toFloorDto).toList();
+    }
+
+    /** Creates multiple rooms (each with its own type, bed count, and daily price) on one floor atomically. */
+    @Transactional
+    public List<RoomDto> createFloorRoomsBatch(Long floorId, FloorRoomsBatchRequest request) {
+        Floor floor = findFloor(floorId);
+        Set<String> seen = new HashSet<>();
+        List<RoomDto> saved = new ArrayList<>(request.getRooms().size());
+        for (FloorRoomsBatchRequest.RoomInput input : request.getRooms()) {
+            String roomNumber = input.getRoomNumber().trim();
+            String key = roomNumber.toLowerCase();
+            if (!seen.add(key)) {
+                throw BusinessException.badRequest("Duplicate room number in list: " + roomNumber);
+            }
+            RoomTypeEntity roomType = findRoomType(input.getRoomTypeId());
+            Room room = new Room();
+            room.setFloor(floor);
+            room.setRoomType(roomType);
+            room.setRoomNumber(roomNumber);
+            room.setDailyCharge(input.getDailyCharge());
+            room.setActive(input.getActive() == null || input.getActive());
+            Room persisted = crud.save(roomRepository, room);
+            int bedCount = input.getBedCount() == null ? 0 : input.getBedCount();
+            IntStream.rangeClosed(1, bedCount).forEach(number -> addBed(persisted, String.valueOf(number)));
+            saved.add(mapper.toDto(persisted));
+        }
+        logSettings("FLOOR", floorId, "Added " + saved.size() + " room" + (saved.size() == 1 ? "" : "s") + " on " + floor.getName());
+        return saved;
+    }
+
     // ---- rooms ------------------------------------------------------------------------------
 
     @Transactional(readOnly = true)
     public PageResponse<RoomDto> rooms(SearchFilter filter) {
-        PageResponse<RoomDto> page = crud.page(roomRepository, roomSpec(filter), filter.toPageable("roomNumber,asc"), mapper::toDto);
+        PageResponse<RoomDto> page = crud.page(roomRepository, roomSpec(filter),
+                filter.toPageable("floor.floorNumber,asc;roomNumber,asc"), mapper::toDto);
         attachOccupants(page.content().stream().map(RoomDto::getBeds).flatMap(Collection::stream).toList());
         return page;
     }
@@ -303,6 +477,9 @@ public class IpdService {
     @Transactional
     public RoomDto createRoom(RoomDto dto) {
         Room room = mapper.toEntity(dto);
+        room.setRoomNumber(dto.getRoomNumber().trim());
+        room.setFloor(findFloor(dto.getFloorId()));
+        room.setRoomType(findRoomType(dto.getRoomTypeId()));
         room.setActive(dto.getActive() == null || dto.getActive());
         Room saved = crud.save(roomRepository, room);
         int count = dto.getInitialBeds() == null ? 0 : dto.getInitialBeds();
@@ -315,6 +492,9 @@ public class IpdService {
     public RoomDto updateRoom(Long id, RoomDto dto) {
         Room room = crud.find(roomRepository, id, "Room");
         mapper.updateEntity(dto, room);
+        room.setRoomNumber(dto.getRoomNumber().trim());
+        room.setFloor(findFloor(dto.getFloorId()));
+        room.setRoomType(findRoomType(dto.getRoomTypeId()));
         room.setActive(dto.getActive() == null || dto.getActive());
         logSettings("ROOM", id, "Room " + room.getRoomNumber() + " updated");
         return mapper.toDto(crud.save(roomRepository, room));
@@ -336,7 +516,8 @@ public class IpdService {
 
     @Transactional(readOnly = true)
     public PageResponse<BedDto> beds(SearchFilter filter) {
-        PageResponse<BedDto> page = crud.page(bedRepository, bedSpec(filter), filter.toPageable("room.roomNumber,asc;bedNumber,asc"), mapper::toDto);
+        PageResponse<BedDto> page = crud.page(bedRepository, bedSpec(filter),
+                filter.toPageable("room.floor.floorNumber,asc;room.roomNumber,asc;bedNumber,asc"), mapper::toDto);
         attachOccupants(page.content());
         return page;
     }
@@ -384,12 +565,15 @@ public class IpdService {
     }
 
     private Specification<IpdAdmission> admissionSpec(SearchFilter filter) {
+        String typeName = filter.getType() == null || filter.getType().isBlank() ? null : filter.getType().trim();
         return Specs.all(
                 Specs.containsAny(filter.getSearch(), "ipdCode", "patient.fullName", "patient.phone", "patient.patientCode"),
                 Specs.eq("status", Enums.parse(IpdStatus.class, filter.getStatus())),
                 Specs.eq("patient.id", filter.getPatientId()),
                 Specs.eq("bed.room.id", filter.getRoomId()),
-                Specs.eq("bed.room.roomType", Enums.parse(RoomType.class, filter.getType())),
+                Specs.eq("bed.room.floor.id", filter.getFloorId()),
+                Specs.eq("bed.room.roomType.id", filter.getRoomTypeId()),
+                typeName == null ? null : (root, query, cb) -> cb.equal(cb.lower(root.get("bed").get("room").get("roomType").get("name")), typeName.toLowerCase()),
                 Specs.dateTimeBetween("admittedAt", filter.getFrom(), filter.getTo()));
     }
 
@@ -543,6 +727,7 @@ public class IpdService {
             IpdStayDto item = new IpdStayDto();
             item.setId(stay.getId());
             item.setBedId(stay.getBed().getId());
+            item.setFloorName(stay.getFloorName());
             item.setRoomNumber(stay.getRoomNumber());
             item.setRoomType(stay.getRoomType());
             item.setBedNumber(stay.getBedNumber());
@@ -566,10 +751,10 @@ public class IpdService {
         return trimmed.isEmpty() ? null : trimmed;
     }
 
-    /** Marks a bed occupied for an admission; only available or reserved beds in active rooms can be used. */
+    /** Marks a bed occupied for an admission; only available or reserved beds in active rooms and active floors can be used. */
     private Bed occupy(Long bedId) {
         Bed bed = findBed(bedId);
-        if (!bed.getStatus().isAssignable() || !bed.getRoom().isActive()) {
+        if (!bed.getStatus().isAssignable() || !bed.getRoom().isActive() || !bed.getRoom().getFloor().isActive()) {
             throw BusinessException.conflict("Bed " + bedLabel(bed) + " is not available");
         }
         bed.setStatus(BedStatus.OCCUPIED);
@@ -578,7 +763,7 @@ public class IpdService {
 
     private Map<String, Map<String, Long>> breakdown(Specification<IpdAdmission> spec) {
         Map<String, Map<String, Long>> breakdown = new LinkedHashMap<>();
-        breakdown.put("roomType", reportQueries.countBy(IpdAdmission.class, spec, "bed.room.roomType"));
+        breakdown.put("roomType", reportQueries.countBy(IpdAdmission.class, spec, "bed.room.roomType.name"));
         breakdown.put("dischargeCondition", reportQueries.countBy(IpdAdmission.class,
                 Specs.all(spec, Specs.eq("status", IpdStatus.DISCHARGED)), "dischargeCondition"));
         return breakdown;
@@ -610,24 +795,70 @@ public class IpdService {
 
     // ---- room & bed helpers ------------------------------------------------------------------------
 
+    private RoomTypeEntity findRoomType(Long id) {
+        return crud.find(roomTypeRepository, id, "Room type");
+    }
+
+    private Floor findFloor(Long id) {
+        return crud.find(floorRepository, id, "Floor");
+    }
+
+    private FloorDto toFloorDto(Floor floor) {
+        FloorDto dto = mapper.toDto(floor);
+        dto.setRoomCount(roomRepository.countByFloorIdAndDeletedFalse(floor.getId()));
+        dto.setBedCount(bedRepository.countByRoomFloorIdAndDeletedFalseAndRoomDeletedFalse(floor.getId()));
+        return dto;
+    }
+
+    private String uniqueFloorName(String base, int number) {
+        if (!floorRepository.existsByNameIgnoreCaseAndDeletedFalse(base)) {
+            return base;
+        }
+        return "Floor " + number;
+    }
+
+    private static String defaultFloorName(int floorNumber) {
+        if (floorNumber == 0) {
+            return "Ground Floor";
+        }
+        if (floorNumber < 0) {
+            return "Basement " + Math.abs(floorNumber);
+        }
+        int mod100 = floorNumber % 100;
+        String suffix = (mod100 >= 11 && mod100 <= 13) ? "th" : switch (floorNumber % 10) {
+            case 1 -> "st";
+            case 2 -> "nd";
+            case 3 -> "rd";
+            default -> "th";
+        };
+        return floorNumber + suffix + " Floor";
+    }
+
     private Bed findBed(Long id) {
         return crud.find(bedRepository, id, "Bed");
     }
 
     private Specification<Room> roomSpec(SearchFilter filter) {
         Boolean active = filter.getStatus() == null ? null : "ACTIVE".equalsIgnoreCase(filter.getStatus());
+        String typeName = filter.getType() == null || filter.getType().isBlank() ? null : filter.getType().trim();
         return Specs.all(
-                Specs.containsAny(filter.getSearch(), "roomNumber", "floor"),
-                Specs.eq("roomType", Enums.parse(RoomType.class, filter.getType())),
+                Specs.containsAny(filter.getSearch(), "roomNumber", "floor.name", "roomType.name"),
+                Specs.eq("floor.id", filter.getFloorId()),
+                Specs.eq("roomType.id", filter.getRoomTypeId()),
+                typeName == null ? null : (root, query, cb) -> cb.equal(cb.lower(root.get("roomType").get("name")), typeName.toLowerCase()),
                 Specs.eq("active", active));
     }
 
     private Specification<Bed> bedSpec(SearchFilter filter) {
+        String typeName = filter.getType() == null || filter.getType().isBlank() ? null : filter.getType().trim();
         return Specs.all(
                 Specs.eq("room.deleted", false),
+                Specs.eq("room.floor.deleted", false),
                 Specs.eq("status", Enums.parse(BedStatus.class, filter.getStatus())),
                 Specs.eq("room.id", filter.getRoomId()),
-                Specs.eq("room.roomType", Enums.parse(RoomType.class, filter.getType())));
+                Specs.eq("room.floor.id", filter.getFloorId()),
+                Specs.eq("room.roomType.id", filter.getRoomTypeId()),
+                typeName == null ? null : (root, query, cb) -> cb.equal(cb.lower(root.get("room").get("roomType").get("name")), typeName.toLowerCase()));
     }
 
     private Bed addBed(Room room, String bedNumber) {

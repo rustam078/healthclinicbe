@@ -22,6 +22,7 @@ import org.springframework.security.web.context.HttpSessionSecurityContextReposi
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -43,9 +44,10 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, JsonSecurityHandlers handlers,
                                                    SecurityContextRepository contextRepository,
+                                                   CsrfTokenRepository csrfTokenRepository,
                                                    TokenBasedRememberMeServices rememberMeServices) throws Exception {
         http.cors(Customizer.withDefaults())
-                .csrf(this::csrf)
+                .csrf(csrf -> configureCsrf(csrf, csrfTokenRepository))
                 .addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class)
                 .securityContext(context -> context.securityContextRepository(contextRepository))
                 .authorizeHttpRequests(this::rules)
@@ -57,15 +59,21 @@ public class SecurityConfig {
         return http.build();
     }
 
-    /** CSRF token in a JavaScript-readable cookie; the SPA sends it back in the X-XSRF-TOKEN header. */
-    private void csrf(CsrfConfigurer<HttpSecurity> csrf) {
-        csrf.csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
-                .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler());
+    /** CSRF token in a JavaScript-readable cookie; login skips CSRF check so fresh/post-logout logins never fail first click. */
+    private void configureCsrf(CsrfConfigurer<HttpSecurity> csrf, CsrfTokenRepository csrfTokenRepository) {
+        csrf.csrfTokenRepository(csrfTokenRepository)
+                .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
+                .ignoringRequestMatchers("/api/auth/login");
+    }
+
+    @Bean
+    public CsrfTokenRepository csrfTokenRepository() {
+        return CookieCsrfTokenRepository.withHttpOnlyFalse();
     }
 
     private void rules(AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry auth) {
         auth.requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/settings", "/api/settings/logo").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/auth/csrf", "/api/settings", "/api/settings/logo").permitAll()
                 .requestMatchers("/api/**").authenticated()
                 .anyRequest().permitAll();
     }

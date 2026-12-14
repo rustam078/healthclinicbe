@@ -2,15 +2,18 @@ package com.clinic.config;
 
 import com.clinic.dto.AppointmentDto;
 import com.clinic.dto.BedDto;
+import com.clinic.dto.BuildingFloorsRequest;
 import com.clinic.dto.ClinicSettingsDto;
 import com.clinic.dto.DoctorDto;
+import com.clinic.dto.FloorDto;
 import com.clinic.dto.IpdAdmissionDto;
 import com.clinic.dto.PatientDto;
 import com.clinic.dto.RoomDto;
+import com.clinic.dto.RoomTypeDto;
+import com.clinic.dto.SearchFilter;
 import com.clinic.dto.StatusChangeDto;
 import com.clinic.enums.DischargeCondition;
 import com.clinic.enums.Gender;
-import com.clinic.enums.RoomType;
 import com.clinic.repository.PatientRepository;
 import com.clinic.service.AppointmentService;
 import com.clinic.service.IpdService;
@@ -27,6 +30,7 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -88,17 +92,27 @@ public class DemoDataLoader implements ApplicationRunner {
     }
 
     private List<Long> createRooms() {
-        return Stream.of(room("101", RoomType.GENERAL, 1200, 6), room("102", RoomType.SEMI_PRIVATE, 2200, 2),
-                        room("201", RoomType.PRIVATE, 3500, 1), room("NICU-1", RoomType.ICU, 6000, 2))
+        BuildingFloorsRequest building = new BuildingFloorsRequest();
+        building.setTotalFloors(3);
+        building.setIncludeGroundFloor(true);
+        List<FloorDto> floors = ipdService.createBuildingFloors(building);
+        Map<Integer, Long> floorByNum = floors.stream().collect(java.util.stream.Collectors.toMap(FloorDto::getFloorNumber, FloorDto::getId));
+        Map<String, Long> typeByName = ipdService.roomTypes(new SearchFilter()).content().stream()
+                .collect(java.util.stream.Collectors.toMap(t -> t.getName().toLowerCase(), RoomTypeDto::getId));
+        return Stream.of(
+                        room(floorByNum.get(0), typeByName.get("general"), "G-101", 1200, 6),
+                        room(floorByNum.get(1), typeByName.get("semi-private"), "101", 2200, 2),
+                        room(floorByNum.get(2), typeByName.get("private"), "201", 3500, 1),
+                        room(floorByNum.get(1), typeByName.get("icu"), "NICU-1", 6000, 2))
                 .flatMap(room -> room.getBeds().stream().map(BedDto::getId)).toList();
     }
 
-    private RoomDto room(String number, RoomType type, int charge, int beds) {
+    private RoomDto room(Long floorId, Long roomTypeId, String number, int charge, int beds) {
         RoomDto dto = new RoomDto();
+        dto.setFloorId(floorId);
+        dto.setRoomTypeId(roomTypeId);
         dto.setRoomNumber(number);
-        dto.setRoomType(type);
         dto.setDailyCharge(BigDecimal.valueOf(charge));
-        dto.setFloor(number.startsWith("2") ? "2" : "1");
         dto.setInitialBeds(beds);
         return ipdService.createRoom(dto);
     }

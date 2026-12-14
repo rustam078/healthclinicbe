@@ -7,8 +7,6 @@ import com.clinic.dto.TemplateDto;
  * Used to reset a template or create it when missing.
  */
 public enum TemplateType {
-    APPOINTMENT_SLIP("Appointment Slip", 559, 794, 110, 160, 56, 24, 16,
-            "Please arrive 10 minutes before your appointment time."),
     ADMISSION_FORM("Admission Record", 794, 1123, 130, 180, 60, 32, 24,
             "This is a clinic record. Amounts shown are estimates, not a bill."),
     DISCHARGE_SUMMARY("Discharge Summary", 794, 1123, 130, 180, 60, 32, 24,

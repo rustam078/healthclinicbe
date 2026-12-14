@@ -73,6 +73,8 @@ public class WalkInController {
         WalkInStatus target = Enums.require(WalkInStatus.class, change.status());
         if (target == WalkInStatus.CHECKED_IN || target == WalkInStatus.COMPLETED) {
             accessGuard.requireAction(Action.WALK_IN_RESPOND);
+        } else if (target == WalkInStatus.CANCELLED) {
+            accessGuard.requireAction(Action.WALK_IN_CREATE);
         }
         return ApiResponse.ok("Walk-in status updated", walkInService.changeStatus(id, change));
     }

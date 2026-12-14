@@ -1,9 +1,5 @@
 package com.clinic.dto;
 
-import com.clinic.entity.Room;
-import com.clinic.enums.Access;
-import com.clinic.enums.RoomType;
-
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.Max;
@@ -22,15 +18,24 @@ import java.util.List;
 @Setter
 public class RoomDto extends AuditedDto {
 
-    @NotBlank(message = "Room number is required")
-    @Size(max = 20, message = "Room number must be at most 20 characters")
-    private String roomNumber;
+    @NotNull(message = "Floor is required")
+    private Long floorId;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private Integer floorNumber;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private String floorName;
 
     @NotNull(message = "Room type is required")
-    private RoomType roomType;
+    private Long roomTypeId;
 
-    @Size(max = 20, message = "Floor must be at most 20 characters")
-    private String floor;
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private String roomType;
+
+    @NotBlank(message = "Room number is required")
+    @Size(max = 30, message = "Room number must be at most 30 characters")
+    private String roomNumber;
 
     @NotNull(message = "Daily charge is required (use 0 if none)")
     @PositiveOrZero(message = "Daily charge cannot be negative")

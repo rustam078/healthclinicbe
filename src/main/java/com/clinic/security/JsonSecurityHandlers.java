@@ -35,7 +35,11 @@ public class JsonSecurityHandlers implements AuthenticationEntryPoint, AccessDen
     @Override
     public void handle(HttpServletRequest request, HttpServletResponse response, AccessDeniedException ex)
             throws IOException {
-        String message = ex instanceof CsrfException
+        boolean isCsrf = ex instanceof CsrfException;
+        if (isCsrf) {
+            response.setHeader("X-Auth-Reason", "csrf");
+        }
+        String message = isCsrf
                 ? "Your session has expired. Please refresh the page and try again"
                 : "You do not have permission to perform this action";
         write(response, HttpStatus.FORBIDDEN, ApiResponse.error(message));

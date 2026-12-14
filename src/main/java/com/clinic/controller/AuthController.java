@@ -33,4 +33,9 @@ public class AuthController {
     public ApiResponse<UserDto> me() {
         return ApiResponse.ok(authService.me());
     }
+
+    @GetMapping("/csrf")
+    public ApiResponse<Void> csrf() {
+        return ApiResponse.ok(null);
+    }
 }

@@ -1,6 +1,5 @@
 package com.clinic.dto;
 
-import com.clinic.enums.RoomType;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -12,8 +11,9 @@ import java.time.LocalDateTime;
 public class IpdStayDto {
     private Long id;
     private Long bedId;
+    private String floorName;
     private String roomNumber;
-    private RoomType roomType;
+    private String roomType;
     private String bedNumber;
     private BigDecimal dailyRate;
     private LocalDateTime startedAt;

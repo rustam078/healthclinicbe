@@ -15,11 +15,11 @@ import java.util.Optional;
 public interface IpdAdmissionRepository extends BaseRepository<IpdAdmission> {
 
     @Override
-    @EntityGraph(attributePaths = {"patient", "doctor", "bed", "bed.room"})
+    @EntityGraph(attributePaths = {"patient", "doctor", "bed", "bed.room", "bed.room.floor", "bed.room.roomType"})
     Page<IpdAdmission> findAll(Specification<IpdAdmission> spec, Pageable pageable);
 
     @Override
-    @EntityGraph(attributePaths = {"bed", "bed.room"})
+    @EntityGraph(attributePaths = {"bed", "bed.room", "bed.room.floor", "bed.room.roomType"})
     List<IpdAdmission> findAll(Specification<IpdAdmission> spec);
 
     @EntityGraph(attributePaths = {"patient", "bed"})

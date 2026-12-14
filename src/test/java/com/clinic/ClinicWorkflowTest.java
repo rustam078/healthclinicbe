@@ -308,12 +308,18 @@ class ClinicWorkflowTest extends ApiTestSupport {
     @Test
     void bedTransferTracksStaySegmentsRatesWithoutDoubleCharge() throws Exception {
         long patientId = createPatient();
+        long floorId = defaultFloorId();
+        long icuTypeId = roomTypeId("ICU");
+        long generalTypeId = roomTypeId("General");
+
         Call icuRoom = post("/api/rooms", Map.of(
-                "roomNumber", "ICU-" + unique, "roomType", "ICU", "dailyCharge", 2000, "initialBeds", 1));
+                "floorId", floorId, "roomTypeId", icuTypeId,
+                "roomNumber", "ICU-" + unique, "dailyCharge", 2000, "initialBeds", 1));
         long icuBedId = icuRoom.data().path("beds").get(0).path("id").asLong();
 
         Call generalRoom = post("/api/rooms", Map.of(
-                "roomNumber", "GEN-" + unique, "roomType", "GENERAL", "dailyCharge", 500, "initialBeds", 1));
+                "floorId", floorId, "roomTypeId", generalTypeId,
+                "roomNumber", "GEN-" + unique, "dailyCharge", 500, "initialBeds", 1));
         long generalRoomId = generalRoom.id();
         long generalBedId = generalRoom.data().path("beds").get(0).path("id").asLong();
 
@@ -343,7 +349,8 @@ class ClinicWorkflowTest extends ApiTestSupport {
 
         // Changing General room's daily rate later must not alter the snapshotted stay rate (still 500)
         assertThat(put("/api/rooms/" + generalRoomId, Map.of(
-                "roomNumber", "GEN-" + unique, "roomType", "GENERAL", "dailyCharge", 900, "active", true)).status()).isEqualTo(200);
+                "floorId", floorId, "roomTypeId", generalTypeId,
+                "roomNumber", "GEN-" + unique, "dailyCharge", 900, "active", true)).status()).isEqualTo(200);
 
         // Cannot discharge before the latest transfer time
         assertThat(post("/api/ipd/" + ipdId + "/discharge", Map.of(
@@ -388,6 +395,51 @@ class ClinicWorkflowTest extends ApiTestSupport {
         assertThat(sameDayDone.data().path("stays").get(0).path("days").asLong()).isEqualTo(0);
         assertThat(sameDayDone.data().path("stays").get(1).path("days").asLong()).isEqualTo(1);
         assertThat(sameDayDone.data().path("roomChargesTotal").decimalValue()).isEqualByComparingTo("900");
+    }
+
+    @Test
+    void buildingFloorsCustomRoomTypesAndFloorRoomsBatchSetup() throws Exception {
+        // 1. Custom room type (not limited to hardcoded enums)
+        Call nicuType = post("/api/room-types", Map.of(
+                "name", "NICU-" + unique,
+                "defaultDailyCharge", 6500,
+                "description", "Neonatal intensive care",
+                "active", true));
+        assertThat(nicuType.status()).isEqualTo(201);
+        long nicuTypeId = nicuType.id();
+        long generalTypeId = roomTypeId("General");
+
+        // 2. Generate 3-floor building starting at Ground Floor (0 -> 0, 1, 2)
+        Call building = post("/api/floors/batch", Map.of("totalFloors", 3, "includeGroundFloor", true));
+        assertThat(building.status()).isEqualTo(201);
+        assertThat(building.data().size()).isGreaterThanOrEqualTo(3);
+        long groundFloorId = defaultFloorId();
+
+        // 3. Batch add mixed rooms (different room type, bed counts, and daily prices) on Ground Floor
+        Call batchRooms = post("/api/floors/" + groundFloorId + "/rooms/batch", Map.of("rooms", java.util.List.of(
+                Map.of("roomNumber", "GW-" + unique, "roomTypeId", generalTypeId, "dailyCharge", 1200, "bedCount", 4, "active", true),
+                Map.of("roomNumber", "NC-" + unique, "roomTypeId", nicuTypeId, "dailyCharge", 6500, "bedCount", 2, "active", true))));
+        assertThat(batchRooms.status()).isEqualTo(201);
+        assertThat(batchRooms.data().size()).isEqualTo(2);
+        assertThat(batchRooms.data().get(0).path("beds").size()).isEqualTo(4);
+        assertThat(batchRooms.data().get(1).path("beds").size()).isEqualTo(2);
+
+        // 4. Admit patient to custom NICU bed and verify stay snapshots floor + custom roomType
+        long nicuBedId = batchRooms.data().get(1).path("beds").get(0).path("id").asLong();
+        long patientId = createPatient();
+        Call admitted = post("/api/ipd", Map.of(
+                "patientId", patientId,
+                "bedId", nicuBedId,
+                "admittedAt", LocalDate.now() + "T09:00:00",
+                "reason", "NICU observation"));
+        assertThat(admitted.status()).isEqualTo(201);
+        assertThat(admitted.data().path("floorName").asText()).isEqualTo("Ground Floor");
+        assertThat(admitted.data().path("roomType").asText()).isEqualTo("NICU-" + unique);
+        assertThat(admitted.data().path("stays").get(0).path("roomType").asText()).isEqualTo("NICU-" + unique);
+
+        // Cannot delete room type or floor while rooms exist
+        assertThat(call(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/room-types/" + nicuTypeId), null).status()).isEqualTo(409);
+        assertThat(call(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/floors/" + groundFloorId), null).status()).isEqualTo(409);
     }
 
     @Test

@@ -1,9 +1,6 @@
 package com.clinic.entity;
 
-import com.clinic.enums.RoomType;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
@@ -29,11 +26,9 @@ public class IpdBedStay extends BaseEntity {
     @JoinColumn(name = "bed_id")
     private Bed bed;
 
+    private String floorName;
     private String roomNumber;
-
-    @Enumerated(EnumType.STRING)
-    private RoomType roomType;
-
+    private String roomType;
     private String bedNumber;
     private BigDecimal dailyRate;
     private LocalDateTime startedAt;
@@ -44,8 +39,9 @@ public class IpdBedStay extends BaseEntity {
         IpdBedStay stay = new IpdBedStay();
         stay.setAdmission(admission);
         stay.setBed(bed);
+        stay.setFloorName(bed.getRoom().getFloor().getName());
         stay.setRoomNumber(bed.getRoom().getRoomNumber());
-        stay.setRoomType(bed.getRoom().getRoomType());
+        stay.setRoomType(bed.getRoom().getRoomType().getName());
         stay.setBedNumber(bed.getBedNumber());
         stay.setDailyRate(bed.getRoom().getDailyCharge());
         stay.setStartedAt(startedAt);

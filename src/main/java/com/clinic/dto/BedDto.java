@@ -1,11 +1,7 @@
 package com.clinic.dto;
 
 import com.clinic.dto.ValidationGroups.OnCreate;
-import com.clinic.entity.Bed;
-import com.clinic.entity.Room;
-import com.clinic.enums.Access;
 import com.clinic.enums.BedStatus;
-import com.clinic.enums.RoomType;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.NotBlank;
@@ -31,10 +27,22 @@ public class BedDto extends AuditedDto {
     private BedStatus status;
 
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private Long floorId;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private Integer floorNumber;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private String floorName;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private String roomNumber;
 
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
-    private RoomType roomType;
+    private Long roomTypeId;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private String roomType;
 
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private BigDecimal dailyCharge;

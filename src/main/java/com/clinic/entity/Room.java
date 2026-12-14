@@ -1,10 +1,9 @@
 package com.clinic.entity;
 
-import com.clinic.enums.RoomType;
-
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
@@ -22,12 +21,15 @@ import java.util.List;
 @Table(name = "rooms")
 public class Room extends BaseEntity {
 
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "floor_id")
+    private Floor floor;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "room_type_id")
+    private RoomTypeEntity roomType;
+
     private String roomNumber;
-
-    @Enumerated(EnumType.STRING)
-    private RoomType roomType;
-
-    private String floor;
     private BigDecimal dailyCharge = BigDecimal.ZERO;
     private boolean active = true;
 

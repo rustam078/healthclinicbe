@@ -9,7 +9,6 @@ import com.clinic.enums.Gender;
 import com.clinic.enums.IpdStatus;
 import com.clinic.enums.PaymentMethod;
 import com.clinic.enums.PaymentStatus;
-import com.clinic.enums.RoomType;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.DecimalMin;
@@ -70,10 +69,13 @@ public class IpdAdmissionDto extends AuditedDto {
     private String bedNumber;
 
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private String floorName;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private String roomNumber;
 
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
-    private RoomType roomType;
+    private String roomType;
 
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private BigDecimal dailyCharge;

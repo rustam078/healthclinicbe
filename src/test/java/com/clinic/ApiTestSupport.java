@@ -80,8 +80,31 @@ public abstract class ApiTestSupport {
                 "address", "Street 10, City")).id();
     }
 
+    protected long defaultFloorId() throws Exception {
+        var list = get("/api/floors").data().path("content");
+        if (list.isArray() && !list.isEmpty()) {
+            return list.get(0).path("id").asLong();
+        }
+        return post("/api/floors/batch", Map.of("totalFloors", 3, "includeGroundFloor", true))
+                .data().get(0).path("id").asLong();
+    }
+
+    protected long roomTypeId(String name) throws Exception {
+        for (JsonNode item : get("/api/room-types").data().path("content")) {
+            if (item.path("name").asText().equalsIgnoreCase(name)) {
+                return item.path("id").asLong();
+            }
+        }
+        throw new IllegalStateException("Missing room type: " + name);
+    }
+
     protected long createBed() throws Exception {
-        Call room = post("/api/rooms", Map.of("roomNumber", "T" + unique + (++sequence), "roomType", "GENERAL", "dailyCharge", 1000, "initialBeds", 1));
+        Call room = post("/api/rooms", Map.of(
+                "floorId", defaultFloorId(),
+                "roomTypeId", roomTypeId("General"),
+                "roomNumber", "T" + unique + (++sequence),
+                "dailyCharge", 1000,
+                "initialBeds", 1));
         return room.data().path("beds").get(0).path("id").asLong();
     }
 

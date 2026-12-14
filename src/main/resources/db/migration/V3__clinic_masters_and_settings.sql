@@ -16,11 +16,40 @@ CREATE TABLE doctors (
     updated_by     VARCHAR(50)
 );
 
+CREATE TABLE room_types (
+    id                   BIGSERIAL PRIMARY KEY,
+    name                 VARCHAR(60)    NOT NULL,
+    default_daily_charge NUMERIC(10, 2) NOT NULL DEFAULT 0 CHECK (default_daily_charge >= 0),
+    description          VARCHAR(160),
+    active               BOOLEAN        NOT NULL DEFAULT TRUE,
+    deleted              BOOLEAN        NOT NULL DEFAULT FALSE,
+    created_at           TIMESTAMP      NOT NULL DEFAULT now(),
+    updated_at           TIMESTAMP      NOT NULL DEFAULT now(),
+    created_by           VARCHAR(50),
+    updated_by           VARCHAR(50)
+);
+CREATE UNIQUE INDEX uq_room_type_name ON room_types (lower(name)) WHERE deleted = FALSE;
+
+CREATE TABLE floors (
+    id           BIGSERIAL PRIMARY KEY,
+    floor_number INT         NOT NULL,
+    name         VARCHAR(60) NOT NULL,
+    notes        VARCHAR(160),
+    active       BOOLEAN     NOT NULL DEFAULT TRUE,
+    deleted      BOOLEAN     NOT NULL DEFAULT FALSE,
+    created_at   TIMESTAMP   NOT NULL DEFAULT now(),
+    updated_at   TIMESTAMP   NOT NULL DEFAULT now(),
+    created_by   VARCHAR(50),
+    updated_by   VARCHAR(50)
+);
+CREATE UNIQUE INDEX uq_floor_number ON floors (floor_number) WHERE deleted = FALSE;
+CREATE UNIQUE INDEX uq_floor_name ON floors (lower(name)) WHERE deleted = FALSE;
+
 CREATE TABLE rooms (
     id           BIGSERIAL PRIMARY KEY,
-    room_number  VARCHAR(20)    NOT NULL,
-    room_type    VARCHAR(20)    NOT NULL CHECK (room_type IN ('GENERAL', 'SEMI_PRIVATE', 'PRIVATE', 'ICU')),
-    floor        VARCHAR(20),
+    floor_id     BIGINT         NOT NULL REFERENCES floors (id),
+    room_type_id BIGINT         NOT NULL REFERENCES room_types (id),
+    room_number  VARCHAR(30)    NOT NULL,
     daily_charge NUMERIC(10, 2) NOT NULL DEFAULT 0 CHECK (daily_charge >= 0),
     active       BOOLEAN        NOT NULL DEFAULT TRUE,
     deleted      BOOLEAN        NOT NULL DEFAULT FALSE,
@@ -30,6 +59,8 @@ CREATE TABLE rooms (
     updated_by   VARCHAR(50)
 );
 CREATE UNIQUE INDEX uq_room_number ON rooms (lower(room_number)) WHERE deleted = FALSE;
+CREATE INDEX idx_rooms_floor ON rooms (floor_id);
+CREATE INDEX idx_rooms_type ON rooms (room_type_id);
 
 CREATE TABLE beds (
     id         BIGSERIAL PRIMARY KEY,
@@ -76,7 +107,7 @@ CREATE TABLE clinic_settings (
 CREATE TABLE document_templates (
     id                 BIGSERIAL PRIMARY KEY,
     template_type      VARCHAR(30)  NOT NULL UNIQUE
-                       CHECK (template_type IN ('APPOINTMENT_SLIP', 'ADMISSION_FORM', 'DISCHARGE_SUMMARY', 'REPORT', 'PRESCRIPTION')),
+                       CHECK (template_type IN ('ADMISSION_FORM', 'DISCHARGE_SUMMARY', 'REPORT', 'PRESCRIPTION')),
     title              VARCHAR(120) NOT NULL,
     page_width         INT          NOT NULL CHECK (page_width BETWEEN 200 AND 2000),
     page_height        INT          NOT NULL CHECK (page_height BETWEEN 200 AND 3000),
@@ -109,8 +140,14 @@ INSERT INTO document_templates (
     template_type, title, page_width, page_height, header_height,
     logo_area_width, logo_area_height, padding, padding_top, padding_bottom, margin, footer_text
 ) VALUES
-    ('APPOINTMENT_SLIP',  'Appointment Slip',   559, 794,  110, 160, 56, 24, 24, 24, 16, 'Please arrive 10 minutes before your appointment time.'),
     ('ADMISSION_FORM',    'Admission Record',   794, 1123, 130, 180, 60, 32, 32, 32, 24, 'This is a clinic record. Amounts shown are estimates, not a bill.'),
     ('DISCHARGE_SUMMARY', 'Discharge Summary',  794, 1123, 130, 180, 60, 32, 32, 32, 24, 'Follow the advice above and contact the clinic in case of any concern.'),
     ('REPORT',            'Clinic Report',      794, 1123, 120, 180, 60, 32, 32, 32, 24, 'Generated from the clinic management system.'),
     ('PRESCRIPTION',      'Prescription',       794, 1123, 120, 180, 60, 28, 28, 28, 12, 'Take medicines as advised. Please bring this prescription on your next visit.');
+
+-- Starter room categories (editable and extensible by administrators from Settings -> Rooms & beds)
+INSERT INTO room_types (name, default_daily_charge, description, active) VALUES
+    ('General',      1000.00, 'Shared general ward beds',              TRUE),
+    ('Semi-Private', 2000.00, 'Limited sharing room',                  TRUE),
+    ('Private',      3500.00, 'Single private patient room',           TRUE),
+    ('ICU',          5500.00, 'Intensive care / critical monitoring',  TRUE);

@@ -34,6 +34,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.authentication.RememberMeServices;
 import org.springframework.security.web.authentication.session.ChangeSessionIdAuthenticationStrategy;
 import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -62,6 +64,7 @@ public class AuthService {
     private final ActivityService activityService;
     private final PasswordEncoder passwordEncoder;
     private final SecurityContextRepository contextRepository;
+    private final CsrfTokenRepository csrfTokenRepository;
     private final RememberMeServices rememberMeServices;
     private final AuthenticationManager authenticationManager;
     private final ChangeSessionIdAuthenticationStrategy sessionStrategy = new ChangeSessionIdAuthenticationStrategy();
@@ -81,6 +84,9 @@ public class AuthService {
         sessionStrategy.onAuthentication(auth, request, response);
         contextRepository.saveContext(context, request, response);
         rememberMeServices.loginSuccess(request, response, auth);
+        // Issue a fresh XSRF-TOKEN cookie right on login (since /api/auth/login bypasses CsrfFilter)
+        CsrfToken csrfToken = csrfTokenRepository.generateToken(request);
+        csrfTokenRepository.saveToken(csrfToken, request, response);
         return me();
     }
 

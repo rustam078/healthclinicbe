@@ -25,6 +25,8 @@ public class SearchFilter {
     private String paymentMethod;
     private Long doctorId;
     private Long patientId;
+    private Long floorId;
+    private Long roomTypeId;
     private Long roomId;
     private Long admissionId;
     private String entityType;
