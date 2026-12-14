@@ -9,7 +9,6 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
 
-import java.math.BigDecimal;
 import java.time.ZoneId;
 
 /** Single row holding clinic details and branding. The logo file lives on disk; only its path is stored. */
@@ -30,8 +29,6 @@ public class ClinicSettings extends BaseEntity {
     private String currencySymbol;
     private String availabilityText;
     private String sidebarMode = "FULL";
-    private BigDecimal consultationFee = BigDecimal.ZERO;
-    private int followUpValidityDays = 30;
     /** Seconds between automatic list refreshes on every device; 0 = off. */
     private int autoRefreshSeconds = 10;
     private String logoPath;

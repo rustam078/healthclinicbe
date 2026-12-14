@@ -5,6 +5,8 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.math.BigDecimal;
+
 @Getter
 @Setter
 @Entity
@@ -16,6 +18,8 @@ public class Doctor extends BaseEntity {
     private String phone;
     private String email;
     private String facilities;
+    private BigDecimal consultationFee = BigDecimal.ZERO;
+    private int followUpValidityDays = 30;
     private String signature;
     private boolean active = true;
 }

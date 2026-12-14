@@ -30,6 +30,7 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 
 /** Settings module: clinic details & branding, logo file, printable templates and the clinic's doctor. */
 @Service
@@ -135,10 +136,16 @@ public class SettingsService {
         return crud.page(doctorRepository, spec, filter.toPageable("fullName,asc"), mapper::toDto);
     }
 
+    /** The clinic's doctor, or empty when not set up yet. */
+    @Transactional(readOnly = true)
+    public Optional<Doctor> findClinicDoctor() {
+        return doctorRepository.findFirstByActiveTrueAndDeletedFalseOrderByIdAsc();
+    }
+
     /** The clinic's doctor, or null when not set up yet. */
     @Transactional(readOnly = true)
     public DoctorDto clinicDoctorOrNull() {
-        return doctorRepository.findFirstByActiveTrueAndDeletedFalseOrderByIdAsc().map(mapper::toDto).orElse(null);
+        return findClinicDoctor().map(mapper::toDto).orElse(null);
     }
 
     /** The clinic's single doctor, used automatically for appointments and admissions. */

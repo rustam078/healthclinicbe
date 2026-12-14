@@ -66,7 +66,10 @@ public abstract class ApiTestSupport {
     protected void ensureDoctor() throws Exception {
         var doctor = get("/api/doctors/clinic").data();
         if (doctor.isMissingNode() || doctor.isNull()) {
-            post("/api/doctors", Map.of("fullName", "Dr. Test"));
+            post("/api/doctors", Map.of(
+                    "fullName", "Dr. Test",
+                    "consultationFee", 500,
+                    "followUpValidityDays", 30));
         }
     }
 

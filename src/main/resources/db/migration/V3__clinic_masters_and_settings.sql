@@ -1,19 +1,21 @@
 -- Clinic master records (doctor, rooms, beds), clinic settings, and document print templates.
 
 CREATE TABLE doctors (
-    id             BIGSERIAL PRIMARY KEY,
-    full_name      VARCHAR(100) NOT NULL,
-    specialization VARCHAR(100),
-    phone          VARCHAR(20),
-    email          VARCHAR(120),
-    facilities     VARCHAR(255) DEFAULT 'NICU, CPAP, Emergency & Vaccination',
-    signature      TEXT,
-    active         BOOLEAN      NOT NULL DEFAULT TRUE,
-    deleted        BOOLEAN      NOT NULL DEFAULT FALSE,
-    created_at     TIMESTAMP    NOT NULL DEFAULT now(),
-    updated_at     TIMESTAMP    NOT NULL DEFAULT now(),
-    created_by     VARCHAR(50),
-    updated_by     VARCHAR(50)
+    id                      BIGSERIAL PRIMARY KEY,
+    full_name               VARCHAR(100)   NOT NULL,
+    specialization          VARCHAR(100),
+    phone                   VARCHAR(20),
+    email                   VARCHAR(120),
+    facilities              VARCHAR(255)            DEFAULT 'NICU, CPAP, Emergency & Vaccination',
+    consultation_fee        NUMERIC(10, 2) NOT NULL DEFAULT 0 CHECK (consultation_fee >= 0),
+    follow_up_validity_days INT            NOT NULL DEFAULT 30 CHECK (follow_up_validity_days BETWEEN 0 AND 365),
+    signature               TEXT,
+    active                  BOOLEAN        NOT NULL DEFAULT TRUE,
+    deleted                 BOOLEAN        NOT NULL DEFAULT FALSE,
+    created_at              TIMESTAMP      NOT NULL DEFAULT now(),
+    updated_at              TIMESTAMP      NOT NULL DEFAULT now(),
+    created_by              VARCHAR(50),
+    updated_by              VARCHAR(50)
 );
 
 CREATE TABLE room_types (
@@ -89,10 +91,8 @@ CREATE TABLE clinic_settings (
     footer_text             VARCHAR(255),
     currency_symbol         VARCHAR(5)     NOT NULL DEFAULT '₹',
     availability_text       VARCHAR(60)             DEFAULT '24×7',
-    sidebar_mode            VARCHAR(10)    NOT NULL DEFAULT 'FULL' CHECK (sidebar_mode IN ('FULL', 'ICONS')),
-    consultation_fee        NUMERIC(10, 2) NOT NULL DEFAULT 0 CHECK (consultation_fee >= 0),
-    follow_up_validity_days INT            NOT NULL DEFAULT 30 CHECK (follow_up_validity_days BETWEEN 0 AND 365),
-    auto_refresh_seconds    INT            NOT NULL DEFAULT 10 CHECK (auto_refresh_seconds BETWEEN 0 AND 600),
+    sidebar_mode         VARCHAR(10) NOT NULL DEFAULT 'FULL' CHECK (sidebar_mode IN ('FULL', 'ICONS')),
+    auto_refresh_seconds INT         NOT NULL DEFAULT 10 CHECK (auto_refresh_seconds BETWEEN 0 AND 600),
     logo_path               VARCHAR(255),
     logo_width              INT            NOT NULL DEFAULT 180 CHECK (logo_width BETWEEN 20 AND 600),
     logo_height             INT            NOT NULL DEFAULT 60 CHECK (logo_height BETWEEN 20 AND 300),

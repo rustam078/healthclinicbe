@@ -4,19 +4,15 @@ import com.clinic.enums.Access;
 import com.clinic.enums.LogoPosition;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
-import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
-
-import java.math.BigDecimal;
 
 @Getter
 @Setter
@@ -59,17 +55,6 @@ public class ClinicSettingsDto extends AuditedDto {
     @NotBlank(message = "Currency symbol is required")
     @Size(max = 5, message = "Currency symbol must be at most 5 characters")
     private String currencySymbol;
-
-    @NotNull(message = "Consultation fee is required (use 0 if none)")
-    @PositiveOrZero(message = "Consultation fee cannot be negative")
-    @DecimalMax(value = "99999999.99", message = "Consultation fee is too large")
-    private BigDecimal consultationFee;
-
-    /** A follow-up is free when it falls within this many days of the last completed consultation. */
-    @NotNull(message = "Follow-up validity is required")
-    @Min(value = 0, message = "Follow-up validity cannot be negative")
-    @Max(value = 365, message = "Follow-up validity must be at most 365 days")
-    private Integer followUpValidityDays;
 
     /** Seconds between automatic list refreshes on every device; 0 = off. */
     @Min(value = 0, message = "Auto-refresh cannot be negative")

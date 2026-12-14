@@ -1,7 +1,6 @@
 package com.clinic.service;
 
 import com.clinic.dto.AppointmentDto;
-import com.clinic.dto.ClinicSettingsDto;
 import com.clinic.dto.DeleteRequestDto;
 import com.clinic.dto.PageResponse;
 import com.clinic.dto.ReportDto;
@@ -9,6 +8,7 @@ import com.clinic.dto.SearchFilter;
 import com.clinic.dto.StatusChangeDto;
 import com.clinic.entity.Appointment;
 import com.clinic.entity.AppointmentDeleteRequest;
+import com.clinic.entity.Doctor;
 import com.clinic.entity.IpdAdmission;
 import com.clinic.enums.AppointmentStatus;
 import com.clinic.enums.AppointmentType;
@@ -126,7 +126,7 @@ public class AppointmentService {
             throw BusinessException.conflict(appointment.getPatient().getFullName() + " is currently admitted in IPD");
         }
         ensureNotAlreadyQueued(appointment);
-        applyVisit(appointment, visitFor(appointment.getPatient().getId(), appointment.getAppointmentDate()));
+        applyVisit(appointment, visitFor(appointment.getPatient().getId(), appointment.getAppointmentDate(), appointment.getDoctor()));
         appointment.setPaymentMethod(dto.getPaymentMethod() != null ? dto.getPaymentMethod() : PaymentMethod.CASH);
         assignToken(appointment);
         Appointment saved = saveAndLog(appointment, "CREATED", "booked for " + Dates.display(appointment.getAppointmentDate())
@@ -138,7 +138,8 @@ public class AppointmentService {
     /** What a booking for this patient (null = new patient) on this date would be: type, fee, validity, plus any open conflict. */
     @Transactional(readOnly = true)
     public AppointmentDto preview(Long patientId, LocalDate date) {
-        Visit visit = visitFor(patientId, date == null ? LocalDate.now() : date);
+        Doctor doctor = settingsService.findClinicDoctor().orElse(null);
+        Visit visit = visitFor(patientId, date == null ? LocalDate.now() : date, doctor);
         AppointmentDto dto = new AppointmentDto();
         dto.setType(visit.type());
         dto.setFee(visit.fee());
@@ -160,7 +161,7 @@ public class AppointmentService {
 
     /** Last day of free follow-up that applies to this visit (shown on the prescription). */
     public LocalDate followUpValidUntil(Appointment appointment) {
-        return visitFor(appointment.getPatient().getId(), appointment.getAppointmentDate()).validUntil();
+        return visitFor(appointment.getPatient().getId(), appointment.getAppointmentDate(), appointment.getDoctor()).validUntil();
     }
 
     // ---- status -------------------------------------------------------------------------
@@ -388,13 +389,14 @@ public class AppointmentService {
     }
 
     /**
-     * Free follow-up when the date is within the validity days of the last completed consultation
-     * (the last valid day counts), otherwise a consultation with the fee from settings.
+     * Free follow-up when the date is within the doctor's validity days of the last completed consultation
+     * (the last valid day counts), otherwise a consultation with that doctor's fee.
      */
-    private Visit visitFor(Long patientId, LocalDate date) {
-        ClinicSettingsDto settings = settingsService.get();
-        int validityDays = settings.getFollowUpValidityDays() == null ? 0 : settings.getFollowUpValidityDays();
-        BigDecimal consultationFee = settings.getConsultationFee() == null ? BigDecimal.ZERO : settings.getConsultationFee();
+    private Visit visitFor(Long patientId, LocalDate date, Doctor doctor) {
+        int validityDays = doctor == null ? 30 : doctor.getFollowUpValidityDays();
+        BigDecimal consultationFee = doctor == null || doctor.getConsultationFee() == null
+                ? BigDecimal.ZERO
+                : doctor.getConsultationFee();
         return repository.findFirstByPatientIdAndStatusAndTypeOrderByAppointmentDateDesc(
                         patientId, AppointmentStatus.COMPLETED, AppointmentType.CONSULTATION)
                 .map(last -> last.getAppointmentDate().plusDays(validityDays))

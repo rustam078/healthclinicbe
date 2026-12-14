@@ -108,7 +108,7 @@ class ClinicWorkflowTest extends ApiTestSupport {
         long patientId = createPatient();
         long consultation = post("/api/appointments", booking(patientId, LocalDate.now())).id();
         patch("/api/appointments/" + consultation + "/status", Map.of("status", "COMPLETED"));
-        int validity = get("/api/settings").data().path("followUpValidityDays").asInt();
+        int validity = get("/api/doctors/clinic").data().path("followUpValidityDays").asInt();
         Call lastFreeDay = get("/api/appointments/preview?patientId=" + patientId + "&date=" + LocalDate.now().plusDays(validity));
         assertThat(lastFreeDay.data().path("type").asText()).isEqualTo("FOLLOW_UP");
         assertThat(lastFreeDay.data().path("fee").asDouble()).isZero();
@@ -730,19 +730,20 @@ class ClinicWorkflowTest extends ApiTestSupport {
         assertThat(get("/api/appointments/preview?patientId=" + siblingB + "&date=" + today.plusDays(1))
                 .data().path("type").asText()).isEqualTo("CONSULTATION");
 
-        // Changing consultationFee affects only future bookings; old appointment & revenue snapshots stay intact
+        // Changing doctor consultationFee affects only future bookings; old appointment & revenue snapshots stay intact
         double oldFee = get("/api/appointments/" + apptA).data().path("fee").asDouble();
-        var currentSettings = json.convertValue(get("/api/settings").data(), new com.fasterxml.jackson.core.type.TypeReference<java.util.LinkedHashMap<String, Object>>() {});
-        currentSettings.put("consultationFee", oldFee + 250);
-        assertThat(put("/api/settings", currentSettings).status()).isEqualTo(200);
+        var currentDoctor = json.convertValue(get("/api/doctors/clinic").data(), new com.fasterxml.jackson.core.type.TypeReference<java.util.LinkedHashMap<String, Object>>() {});
+        long doctorId = ((Number) currentDoctor.get("id")).longValue();
+        currentDoctor.put("consultationFee", oldFee + 250);
+        assertThat(put("/api/doctors/" + doctorId, currentDoctor).status()).isEqualTo(200);
         assertThat(get("/api/appointments/" + apptA).data().path("fee").asDouble()).isEqualTo(oldFee);
         long patientC = createPatient();
         Call newBooking = post("/api/appointments", booking(patientC, today));
         assertThat(newBooking.status()).isEqualTo(201);
         assertThat(newBooking.data().path("fee").asDouble()).isEqualTo(oldFee + 250);
         // Restore original fee
-        currentSettings.put("consultationFee", oldFee);
-        put("/api/settings", currentSettings);
+        currentDoctor.put("consultationFee", oldFee);
+        put("/api/doctors/" + doctorId, currentDoctor);
 
         // Cannot delete patient while a scheduled appointment exists
         assertThat(call(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/patients/" + siblingB), null)
