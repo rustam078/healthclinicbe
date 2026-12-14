@@ -90,8 +90,8 @@ public class PatientService {
     }
 
     /**
-     * Patient for a new appointment: registers a new patient, or uses the selected one and applies
-     * corrections made to name, gender, date of birth, parent name or address while booking.
+     * Patient for a new appointment: registers a new patient, or uses the selected existing patient.
+     * Existing non-blank details can only be edited from Patients; missing/blank fields may be filled while booking.
      */
     @Transactional
     public Patient forBooking(Long patientId, PatientDto details) {
@@ -100,8 +100,8 @@ public class PatientService {
             return register(details);
         }
         Patient patient = find(patientId);
-        if (details != null && differs(patient, details)) {
-            applyBookingDetails(patient, details);
+        if (details != null) {
+            fillMissingBookingDetails(patient, details);
         }
         requireBookingContact(patient.getEmergencyContactName(), patient.getAddress());
         return patient;
@@ -173,22 +173,80 @@ public class PatientService {
         }
     }
 
-    private boolean differs(Patient patient, PatientDto details) {
-        return !Objects.equals(patient.getFullName(), details.getFullName())
-                || patient.getGender() != details.getGender()
-                || !Objects.equals(patient.getDateOfBirth(), details.getDateOfBirth())
-                || !Objects.equals(patient.getAddress(), details.getAddress())
-                || !Objects.equals(patient.getEmergencyContactName(), details.getEmergencyContactName());
+    private boolean isBlankText(String value) {
+        return value == null || value.isBlank();
     }
 
-    private void applyBookingDetails(Patient patient, PatientDto details) {
-        patient.setFullName(details.getFullName());
-        patient.setGender(details.getGender());
-        patient.setDateOfBirth(details.getDateOfBirth());
-        patient.setAddress(details.getAddress());
-        patient.setEmergencyContactName(details.getEmergencyContactName());
-        ensureNotDuplicate(patient);
-        saveAndLog(patient, "UPDATED", "Patient details updated while booking an appointment");
+    private boolean sameText(String existing, String incoming) {
+        return Objects.equals(existing == null ? null : existing.trim(), incoming == null ? null : incoming.trim());
+    }
+
+    private void rejectIfChanged(boolean differs) {
+        if (differs) {
+            throw BusinessException.badRequest("Existing patient details cannot be edited from appointment booking. Update them in Patients instead");
+        }
+    }
+
+    private void fillMissingBookingDetails(Patient patient, PatientDto details) {
+        boolean updated = false;
+        if (isBlankText(patient.getFullName())) {
+            if (!isBlankText(details.getFullName())) {
+                patient.setFullName(details.getFullName().trim());
+                updated = true;
+            }
+        } else {
+            rejectIfChanged(!sameText(patient.getFullName(), details.getFullName()));
+        }
+
+        if (isBlankText(patient.getPhone())) {
+            if (!isBlankText(details.getPhone())) {
+                patient.setPhone(details.getPhone().trim());
+                updated = true;
+            }
+        } else {
+            rejectIfChanged(details.getPhone() != null && !sameText(patient.getPhone(), details.getPhone()));
+        }
+
+        if (patient.getGender() == null) {
+            if (details.getGender() != null) {
+                patient.setGender(details.getGender());
+                updated = true;
+            }
+        } else {
+            rejectIfChanged(details.getGender() != null && patient.getGender() != details.getGender());
+        }
+
+        if (patient.getDateOfBirth() == null) {
+            if (details.getDateOfBirth() != null) {
+                patient.setDateOfBirth(details.getDateOfBirth());
+                updated = true;
+            }
+        } else {
+            rejectIfChanged(!Objects.equals(patient.getDateOfBirth(), details.getDateOfBirth()));
+        }
+
+        if (isBlankText(patient.getEmergencyContactName())) {
+            if (!isBlankText(details.getEmergencyContactName())) {
+                patient.setEmergencyContactName(details.getEmergencyContactName().trim());
+                updated = true;
+            }
+        } else {
+            rejectIfChanged(!sameText(patient.getEmergencyContactName(), details.getEmergencyContactName()));
+        }
+
+        if (isBlankText(patient.getAddress())) {
+            if (!isBlankText(details.getAddress())) {
+                patient.setAddress(details.getAddress().trim());
+                updated = true;
+            }
+        } else {
+            rejectIfChanged(!sameText(patient.getAddress(), details.getAddress()));
+        }
+
+        if (updated) {
+            ensureNotDuplicate(patient);
+            saveAndLog(patient, "UPDATED", "Missing patient details filled while booking an appointment");
+        }
     }
 
     private Patient saveAndLog(Patient patient, String action, String description) {

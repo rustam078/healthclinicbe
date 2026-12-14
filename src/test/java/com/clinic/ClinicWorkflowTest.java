@@ -63,6 +63,38 @@ class ClinicWorkflowTest extends ApiTestSupport {
                 "fullName", "Long Address " + unique, "phone", phone(), "gender", "MALE",
                 "emergencyContactName", "Parent", "address", "A".repeat(51)))).status()).isEqualTo(400);
 
+        // Existing non-blank patient fields cannot be edited while booking, while missing fields can be filled
+        Call missingDobAppt = post("/api/appointments", Map.of("patient", Map.of(
+                "fullName", "Missing Dob " + unique, "phone", phone(), "gender", "MALE",
+                "emergencyContactName", "Parent " + unique, "address", "12 MG Road")));
+        assertThat(missingDobAppt.status()).isEqualTo(201);
+        long existingPatientId = missingDobAppt.data().path("patientId").asLong();
+        assertThat(patch("/api/appointments/" + missingDobAppt.id() + "/status", Map.of("status", "COMPLETED")).status()).isEqualTo(200);
+
+        var existingPatient = get("/api/patients/" + existingPatientId).data();
+        assertThat(post("/api/appointments", Map.of(
+                "patientId", existingPatientId,
+                "appointmentDate", LocalDate.now().toString(),
+                "patient", Map.of(
+                        "fullName", "Tampered Name",
+                        "phone", existingPatient.path("phone").asText(),
+                        "gender", "MALE",
+                        "emergencyContactName", "Parent " + unique,
+                        "address", "12 MG Road"))).status()).isEqualTo(400);
+
+        String dob = LocalDate.now().minusMonths(11).minusDays(14).toString();
+        assertThat(post("/api/appointments", Map.of(
+                "patientId", existingPatientId,
+                "appointmentDate", LocalDate.now().toString(),
+                "patient", Map.of(
+                        "fullName", existingPatient.path("fullName").asText(),
+                        "phone", existingPatient.path("phone").asText(),
+                        "gender", "MALE",
+                        "dateOfBirth", dob,
+                        "emergencyContactName", "Parent " + unique,
+                        "address", "12 MG Road"))).status()).isEqualTo(201);
+        assertThat(get("/api/patients/" + existingPatientId).data().path("dateOfBirth").asText()).isEqualTo(dob);
+
         // Bookings allowed up to end of next month (2 calendar months), rejected beyond that
         LocalDate maxDate = java.time.YearMonth.now().plusMonths(1).atEndOfMonth();
         assertThat(post("/api/appointments", booking(createPatient(), maxDate)).status()).isEqualTo(201);
